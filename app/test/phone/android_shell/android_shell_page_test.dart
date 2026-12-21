@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/phone/goal_shell_bridge.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/phone_state.dart';
 import 'package:dsh_app/state/plugins_state.dart' show localSafeModeProvider;
@@ -10,7 +11,9 @@ import 'package:dsh_app/ui/common/list_page_row.dart';
 import 'package:dsh_app/ui/common/risk_notice.dart';
 import 'package:dsh_app/ui/phone/android_shell_page.dart';
 import 'package:dsh_app/ui/phone/phone_control_screen.dart';
+import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -480,4 +483,132 @@ void main() {
       expect(androidShellErrorText(l10n, 'rootTimeout'), l10n.androidShellErrorTimeout);
     });
   });
+
+  group('Goal grants', () {
+    const channel = MethodChannel(goalShellChannelName);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const active = {
+      'v': 1,
+      'sessionId': 'session-1',
+      'id': 'goal-abcdef1234567890',
+      'revision': 3,
+      'objective': 'finish the game run',
+      'phase': 'active',
+      'activation': 'armed',
+    };
+    Map<String, Object?> storedGrant() => {
+      'sessionId': 'session-1',
+      'goalId': 'goal-abcdef1234567890',
+      'revision': 3,
+      'objective': 'finish the game run',
+      'backend': 'shizuku',
+      'uid': 2000,
+      'createdAtMs': 1700000000000,
+      'lastUsedMs': 1700000001000,
+    };
+
+    Future<void> useGoalHost(WidgetTester tester, {
+      required List<Map<String, Object?>> grants,
+      required Future<Object?> Function(MethodCall) onGoalCall,
+    }) async {
+      var current = grants;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'status':
+            return {'v': 1, 'grants': [...current]};
+          case 'revoke':
+            final id = (call.arguments as Map)['sessionId'] as String?;
+            final before = current.length;
+            current = id == null ? [] : current.where((g) => g['sessionId'] != id).toList();
+            return {'v': 1, 'removed': before - current.length};
+          default:
+            throw MissingPluginException(call.method);
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final host = DshClient.withCarrier(_GoalHost(onGoalCall));
+      addTearDown(host.close);
+      // The real bridge parses native replies and reads goals/get; only the Host transport is fake.
+      final bridge = GoalShellBridge(client: host);
+      await _pump(tester, overrides: [goalShellBridgeProvider.overrideWithValue(bridge)]);
+    }
+
+    Future<void> reveal(WidgetTester tester, String key) async {
+      await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('active grant shows its scope and revoke refreshes from native', (tester) async {
+      await useGoalHost(tester, grants: [storedGrant()], onGoalCall: (call) async {
+        expect(call.method, 'goals/get');
+        expect(call.arguments, {'agentId': 'session-1'});
+        return const RpcOk(active);
+      });
+      await reveal(tester, 'goal-shell-grant-session-1');
+      expect(find.text(appL10n.goalShellGrantsTitle), findsOneWidget);
+      expect(find.text('finish the game run'), findsOneWidget);
+      expect(find.textContaining('goal-abc'), findsOneWidget);
+      expect(find.textContaining(appL10n.goalShellGrantActive), findsOneWidget);
+      await _tap(tester, 'goal-shell-revoke-session-1');
+      expect(find.text(appL10n.goalShellRevoked), findsOneWidget);
+      expect(find.byKey(const ValueKey('goal-shell-grant-session-1')), findsNothing);
+      expect(find.byKey(const ValueKey('goal-shell-none')), findsOneWidget);
+    });
+
+    testWidgets('unreadable Goal is shown as unverified and never as active', (tester) async {
+      await useGoalHost(tester, grants: [storedGrant()], onGoalCall: (call) async => RpcError(
+        const DshRemoteException('internal', 'unavailable'),
+      ));
+      await reveal(tester, 'goal-shell-grant-session-1');
+      expect(find.byKey(const ValueKey('goal-shell-grant-session-1')), findsOneWidget);
+      expect(find.textContaining(appL10n.goalShellGrantStale), findsOneWidget);
+      expect(find.textContaining(appL10n.goalShellGrantActive), findsNothing);
+      // The revoke control remains available even when the display-only Goal read failed.
+      expect(find.byKey(const ValueKey('goal-shell-revoke-session-1')), findsOneWidget);
+    });
+
+    testWidgets('native unavailable does not claim there are no grants', (tester) async {
+      messenger.setMockMethodCallHandler(channel, (_) async => throw MissingPluginException('no native handler'));
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pump(tester);
+      await reveal(tester, 'goal-shell-unavailable');
+      expect(find.byKey(const ValueKey('goal-shell-unavailable')), findsOneWidget);
+      expect(find.byKey(const ValueKey('goal-shell-none')), findsNothing);
+    });
+
+    test('malformed native status is unavailable, not an empty store', () async {
+      messenger.setMockMethodCallHandler(channel, (call) async => {'v': 1, 'grants': 'bad'});
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final bridge = GoalShellBridge();
+      expect((await bridge.status()).available, isFalse);
+      expect((await bridge.revoke(sessionId: 'session-1')).ok, isFalse);
+      expect(bridge.status, returnsNormally);
+    });
+  });
+}
+
+class _GoalHost extends DshCarrier {
+  _GoalHost(this.onGoalCall);
+
+  final Future<Object?> Function(MethodCall call) onGoalCall;
+
+  @override
+  String get kind => 'test';
+
+  @override
+  DshTracer? get tracer => null;
+
+  @override
+  Future<RpcResult> call(String endpoint, Map<String, Object?> args, {Duration? timeout}) async {
+    if (endpoint != 'goals/get') {
+      return RpcError(DshRemoteException('gateway/not-found', 'unexpected endpoint $endpoint'));
+    }
+    return await onGoalCall(MethodCall('goals/get', args)) as RpcResult;
+  }
+
+  @override
+  Future<DshMuxLink> openLink(MuxOptions options) => Future.error(const DshTransportException('no mux in tests'));
+
+  @override
+  Future<void> close() async {}
 }

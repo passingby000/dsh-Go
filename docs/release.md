@@ -518,7 +518,7 @@ App 这边（`app/lib/update/delta.dart`、`app/lib/state/update_state.dart`）�
    python3 tooling/side_update_feed.py <candidate.apk> --out <private-side-dir> --version X.Y.Z-goal.N+<versionCode> --notes <notes.md>
    ```
 
-3. 将整个目录上传到 `/side/`，保留相对路径的资产 URL。若需要访问控制，`tooling/build-apk.sh --side --test-feed https://host/side/update.json --test-feed-token-file <token-file>` 把源与可选 Bearer 令牌编译进包；令牌文件应仅所有者可读（600/400），脚本清理临时配置，不打印令牌。源清单或下载失败时只报错，不向官方源或镜像回退。
+3. 将整个目录上传到 `/side/`，保留相对路径的资产 URL。若需要访问控制，`tooling/build-apk.sh --side --test-feed https://host/side/update.json --test-feed-token-file <token-file>` 把源与可选 Bearer 令牌编译进包；令牌文件应仅所有者可读（600/400），脚本清理临时配置，不打印令牌。源清单或下载失败时只报错，不向官方源或镜像回退。该源和文件下载不跟随 HTTP 重定向（3xx 按失败处理），以免把令牌或请求带到 `/side/` 之外；因此清单和资产应直接提供，CDN 跳转须由专用地址直接响应。
 
    首次从已装旧测试版切到带私有源的构建时，可加 `--test-feed-skip-downloads`：App 能检查并显示该源的新版本，但下载、安装和补丁下载保持禁用。它只是首装验证开关，不能替代后续带下载的正式构建；下一次升级需移除该参数并仍使用同一私有源与测试签名。
 4. 在 App「设置 → 关于 → 检查更新」验证测试包的清单、下载、摘要和签名；安装仍由用户确认。

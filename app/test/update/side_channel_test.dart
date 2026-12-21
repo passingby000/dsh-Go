@@ -11,6 +11,7 @@ import 'package:dsh_app/update/downloader.dart';
 import 'package:dsh_app/update/installer.dart';
 import 'package:dsh_app/update/release.dart';
 import 'package:dsh_app/update/update_config.dart';
+import 'package:dsh_app/update/update_http.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -158,6 +159,70 @@ void main() {
       );
       expect(rejected, isA<DownloadFailed>());
       expect((rejected as DownloadFailed).failure, DownloadFailure.checksum);
+    });
+  });
+
+  group('real loopback HTTP', () {
+    late HttpServer server;
+    late List<HttpRequest> requests;
+
+    setUp(() async {
+      requests = [];
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        requests.add(request);
+        final p = request.uri.path;
+        if (p == '/side/update.json') {
+          request.response.headers.set(HttpHeaders.locationHeader, '/side/elsewhere.json');
+          request.response.statusCode = HttpStatus.found;
+        } else if (p == '/side/elsewhere.json') {
+          request.response.write(_manifest());
+        } else if (p == '/side/file.apk') {
+          request.response.headers.set(HttpHeaders.locationHeader, '/outside.apk');
+          request.response.statusCode = HttpStatus.found;
+        } else if (p == '/outside.apk') {
+          request.response.add(_bytes);
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+        }
+        await request.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    UpdateSources sources() {
+      final feed = 'http://127.0.0.1:${server.port}/side/update.json';
+      return buildUpdateSources(updateChannel: 'side', feed: feed, channelToken: _token);
+    }
+
+    test('a redirected private feed or download is not followed and sends no token', () async {
+      final side = sources();
+      expect(side.metadataEndpoints().single.url.scheme, 'http');
+      final container = ProviderContainer(overrides: [updateSourcesProvider.overrideWithValue(side)]);
+      addTearDown(container.dispose);
+      final http = container.read(updateHttpProvider);
+      final dir = Directory.systemTemp.createTempSync('dsh_side_loopback');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final check = await UpdateChecker(http: http, sources: side).check() as CheckFailed;
+      expect(check.attempts.single.$1, 'side');
+      expect(check.attempts.single.$2, CheckFailure.badResponse);
+      final apk = Uri.parse('http://127.0.0.1:${server.port}/side/file.apk');
+      final downloaded = await ApkDownloader(http: http, directory: dir)
+        .download(fileName: 'a.apk', sha256: sha256.convert(_bytes).toString(), urls: side.downloadUrls([apk]), expectedSize: _bytes.length);
+      expect(downloaded, isA<DownloadFailed>());
+      expect(requests.map((r) => r.uri.path), ['/side/update.json', '/side/file.apk']);
+      expect(requests.every((r) => r.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $_token'), isTrue);
+    });
+
+    test('ordinary update HTTP still follows redirects while the side provider does not', () async {
+      final ordinary = ProviderContainer(overrides: [updateSourcesProvider.overrideWithValue(_officialSources)]);
+      addTearDown(ordinary.dispose);
+      expect((ordinary.read(updateHttpProvider) as IoUpdateHttp).followRedirects, isTrue);
+      final followed = await IoUpdateHttp().get(Uri.parse('http://127.0.0.1:${server.port}/side/update.json'));
+      expect(followed.status, HttpStatus.ok);
+      expect(await followed.text(), _manifest());
+      expect(requests.map((r) => r.uri.path), ['/side/update.json', '/side/elsewhere.json']);
+      expect(requests.every((r) => r.headers.value(HttpHeaders.authorizationHeader) == null), isTrue);
     });
   });
 

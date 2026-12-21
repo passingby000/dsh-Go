@@ -66,6 +66,12 @@ String updaterUserAgent({String? version, int? build, String? abi}) {
 
 /// The real thing, on `dart:io`.
 class IoUpdateHttp implements UpdateHttp {
+  /// False for feeds that must stay on the exact configured origin and path:
+  /// a redirect could otherwise forward credentials or leave the private scope.
+  IoUpdateHttp({this.followRedirects = true});
+
+  final bool followRedirects;
+
   @override
   Future<UpdateHttpResponse> get(
     Uri url, {
@@ -79,6 +85,7 @@ class IoUpdateHttp implements UpdateHttp {
       ..userAgent = updaterAgent;
     try {
       final request = await client.getUrl(url).timeout(timeout);
+      request.followRedirects = followRedirects;
       headers.forEach(request.headers.set);
       final response = await request.close().timeout(
         timeout,

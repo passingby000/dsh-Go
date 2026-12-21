@@ -21,6 +21,9 @@
 #   --beta                           embed the beta channel token (internal builds only)
 #   --side                           test build that installs next to the released app
 #                                    (package ...dsh_app.test, named DSH Go 测试, own data)
+#   --test-feed URL                  --side release arm64 locked to a private /side/update.json
+#                                    (no official sources, beta or fallbacks)
+#   --test-feed-token-file FILE      optional bearer token for --test-feed (mode 600/400)
 #   --run                            preview track that installs next to DSH Go and updates
 #                                    only from its own feed (package ...dsh_app.run, named DSH Run)
 #   --no-star                        release without the star prompt
@@ -28,10 +31,12 @@
 #
 # The version name comes from app/pubspec.yaml; its `+N` is only a placeholder.
 # Public release builds ask GitHub only, and enable the star prompt (DSH_STAR_PROMPT);
-# --beta, --side, --run and --no-star builds don't. `--beta` embeds the beta channel token
-# (lib/update/update_config.dart) for internal builds; the token file is
-# ~/keys/dshgo-beta-channel.token (mode 600), DSH_BETA_TOKEN_FILE points
+# --beta, --side, --run and --no-star builds don't. --beta embeds the beta
+# channel token (lib/update/update_config.dart) for internal builds; the token
+# file is ~/keys/dshgo-beta-channel.token (mode 600), DSH_BETA_TOKEN_FILE points
 # elsewhere. Never printed, never part of a public release.
+# --test-feed is handed to Flutter in a 600 JSON file and cleaned on exit; its
+# token is never printed.
 # Release builds carry the companion pack, which stays out of the repository:
 # app/assets/companion/whale-girl.zip, else ~/keys/dsh-go/companion-pack-whale-girl.zip
 # (DSH_COMPANION_PACK points elsewhere), credited by tooling/companion_pack.py.
@@ -42,10 +47,10 @@ ROOT=$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 APP="$ROOT/app"
 OUT="$APP/build/app/outputs/flutter-apk"
 
-usage() { sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,43p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { echo "build-apk: $*" >&2; exit 1; }
 
-flavor=arm64 mode=release target='' code='' name='' dry=0 keep_daemon=0 want_beta=0 side=0 run=0 companion=1 no_companion=0 star=1
+flavor=arm64 mode=release target='' code='' name='' dry=0 keep_daemon=0 want_beta=0 side=0 run=0 companion=1 no_companion=0 star=1 test_feed='' test_feed_token=''
 extra=()
 while (($#)); do
   case "$1" in
@@ -62,6 +67,10 @@ while (($#)); do
     --beta) want_beta=1; shift ;;
     --side) side=1; shift ;;
     --run) run=1; shift ;;
+    --test-feed) test_feed=${2:?--test-feed needs a URL}; shift 2 ;;
+    --test-feed=*) test_feed=${1#*=}; shift ;;
+    --test-feed-token-file) test_feed_token=${2:?--test-feed-token-file needs a file}; shift 2 ;;
+    --test-feed-token-file=*) test_feed_token=${1#*=}; shift ;;
     --no-star) star=0; shift ;;
     --no-companion) companion=0 no_companion=1; shift ;;
     --dry-run) dry=1; shift ;;
@@ -111,6 +120,7 @@ platform_of() { case "$1" in arm64) echo android-arm64 ;; x64) echo android-x64 
 # so it never shows up in the commands printed here.
 beta_file=${DSH_BETA_TOKEN_FILE-$HOME/keys/dshgo-beta-channel.token}
 beta_json="$APP/build/.beta-channel.json"
+side_json="$APP/build/.side-channel.json"
 beta=0
 # Public builds never carry the channel token: a stale beta feed would outrank
 # the GitHub release in the update checker (that is how 1.0.4 stayed "latest").
@@ -136,6 +146,22 @@ star_on=0
 if ((run)) && ((side || want_beta)); then
   die "--run cannot be combined with --side or --beta"
 fi
+if [[ -n $test_feed_token && -z $test_feed ]]; then
+  die "--test-feed-token-file needs --test-feed"
+fi
+if [[ -n $test_feed ]]; then
+  ((side && !run && !want_beta)) || die "--test-feed requires --side release and cannot be combined with --run or --beta"
+  [[ $mode == release && $flavor == arm64 && ${#flavors[@]} == 1 ]] || die "--test-feed is for release arm64 builds only"
+  [[ $test_feed =~ ^https://([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:]+\])(:[0-9]+)?/side/update\.json$ ]] || die "--test-feed must be an HTTPS /side/update.json URL without credentials, query or fragment"
+  if [[ -n $test_feed_token ]]; then
+    [[ -s $test_feed_token ]] || die "--test-feed-token-file is missing or empty"
+    case "$(uname -s)" in
+      MINGW*|MSYS*) ;;
+      *) bits=$(stat -c %a "$test_feed_token")
+         [[ $bits == 600 || $bits == 400 ]] || die "$test_feed_token is mode $bits; chmod 600 it" ;;
+    esac
+  fi
+fi
 
 commands=()
 for f in "${flavors[@]}"; do
@@ -143,6 +169,7 @@ for f in "${flavors[@]}"; do
     --build-name "$name" --build-number "$code" "--dart-define=DSH_APP_VERSION=$name+$code")
   [[ -n $target ]] && cmd+=(-t "$target")
   ((run)) && cmd+=("--dart-define=DSH_UPDATE_CHANNEL=run")
+  [[ -n $test_feed ]] && cmd+=("--dart-define-from-file=$side_json")
   ((beta)) && cmd+=("--dart-define-from-file=$beta_json")
   ((star_on)) && cmd+=("--dart-define-from-file=../tooling/star-prompt-on.json")
   cmd+=("${extra[@]}")
@@ -162,7 +189,7 @@ elif ((side)); then
 else
   unset DSH_SIDE_BUILD DSH_RUN_BUILD
 fi
-echo "dsh-go $name ($code, $when) · $mode · ${flavors[*]}$( ((beta)) && echo ' · beta channel')$( ((side)) && echo ' · side (dsh_app.test)')$( ((run)) && echo ' · run (dsh_app.run)')$( ((star_on)) && echo ' · star prompt')"
+echo "dsh-go $name ($code, $when) · $mode · ${flavors[*]}$( ((beta)) && echo ' · beta channel')$( ((side)) && echo ' · side (dsh_app.test)')$( [[ -n $test_feed ]] && echo ' · private test feed')$( ((run)) && echo ' · run (dsh_app.run)')$( ((star_on)) && echo ' · star prompt')"
 if ((dry)); then
   for c in "${commands[@]}"; do echo "(cd app && ${c% })"; done
   ((keep_daemon)) || echo "(cd app/android && ./gradlew --stop)"
@@ -199,11 +226,12 @@ stop_daemon() {
   (cd "$APP/android" && ./gradlew --stop -q >/dev/null 2>&1) || true
 }
 drop_beta() { [[ -f $beta_json ]] && shred -u "$beta_json" 2>/dev/null || rm -f "$beta_json"; }
+drop_side() { [[ -f $side_json ]] && shred -u "$side_json" 2>/dev/null || rm -f "$side_json"; }
 # --no-companion: a pack an earlier build placed waits outside the assets meanwhile.
 pack_asset="$APP/assets/companion/whale-girl.zip" pack_held="$APP/build/.whale-girl.zip.held"
 pack_moved=0 # only this build's own move is put back, never one a killed build left
 put_back_pack() { ((!pack_moved)) || mv -f "$pack_held" "$pack_asset"; }
-trap 'drop_beta; stop_daemon; put_back_pack' EXIT
+trap 'drop_beta; drop_side; stop_daemon; put_back_pack' EXIT
 if ((no_companion)) && [[ -f $pack_asset ]]; then
   mkdir -p "$APP/build"
   mv -f "$pack_asset" "$pack_held"
@@ -213,6 +241,11 @@ if ((beta)); then
   mkdir -p "$APP/build"
   (umask 077; python3 -c 'import json, sys; print(json.dumps({"DSH_BETA_CHANNEL_TOKEN": open(sys.argv[1]).read().strip()}))' \
     "$beta_file" >"$beta_json")
+fi
+if [[ -n $test_feed ]]; then
+  mkdir -p "$APP/build"
+  (umask 077; python3 -c 'import json, sys; print(json.dumps({"DSH_UPDATE_CHANNEL": "side", "DSH_UPDATE_FEED": sys.argv[1], "DSH_SIDE_CHANNEL_TOKEN": open(sys.argv[2]).read().strip() if sys.argv[2] else ""}))' \
+    "$test_feed" "$test_feed_token" >"$side_json")
 fi
 
 # libtawcroot.so for the tawcroot launch method (the default where available), from the pinned tawc commit.

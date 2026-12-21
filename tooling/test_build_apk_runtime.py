@@ -57,6 +57,13 @@ class BuildApkRuntimeTest(unittest.TestCase):
 args = sys.argv[1:]
 with open(os.environ['RUNTIME_GATE_TEST_CALLS'], 'a') as out:
     out.write(json.dumps(args) + '\\n')
+if defines_log := os.environ.get('RUNTIME_GATE_TEST_DEFINES'):
+    for arg in args:
+        if arg.startswith('--dart-define-from-file='):
+            path = pathlib.Path(arg.split('=', 1)[1])
+            if path.exists():
+                with open(defines_log, 'a') as out:
+                    out.write(json.dumps({path.name: json.loads(path.read_text())}) + '\\n')
 if code := int(os.environ.get('RUNTIME_GATE_TEST_FLUTTER_EXIT', '0')):
     sys.exit(code)
 flavor = args[args.index('--flavor') + 1]
@@ -315,6 +322,81 @@ apk.write_bytes(b'fake APK: shell flow only')
                 result = self.run_script(*args)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn(star, self.calls()[0])
+
+    def test_private_side_feed_build_passes_config_file_then_removes_it(self):
+        self.make_bundle("arm64", 2)
+        token = self.root / "feed.token"
+        token.write_text("fixture-secret\n")
+        token.chmod(0o600)
+        defines = self.root / "defines.jsonl"
+        self.env["RUNTIME_GATE_TEST_DEFINES"] = str(defines)
+        url = "https://updates.example.test/side/update.json"
+        result = self.run_script("--side", "--test-feed", url, "--test-feed-token-file", str(token))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.calls()[0]
+        side_json = self.root / "app/build/.side-channel.json"
+        define_arg = "--dart-define-from-file=" + str(side_json).replace("\\", "/")
+        self.assertIn(define_arg, args)
+        self.assertIn(".side-channel.json", result.stdout)
+        self.assertIn("private test feed", result.stdout)
+        records = [json.loads(line) for line in defines.read_text().splitlines()]
+        self.assertEqual(records, [{".side-channel.json": {
+            "DSH_UPDATE_CHANNEL": "side", "DSH_UPDATE_FEED": url, "DSH_SIDE_CHANNEL_TOKEN": "fixture-secret"}}])
+        self.assertFalse(side_json.exists())
+        self.assertNotIn("fixture-secret", result.stdout + result.stderr)
+
+    def test_private_side_feed_token_is_optional(self):
+        self.make_bundle("arm64", 2)
+        defines = self.root / "defines.jsonl"
+        self.env["RUNTIME_GATE_TEST_DEFINES"] = str(defines)
+        url = "https://updates.example.test/side/update.json"
+        result = self.run_script("--side", "--test-feed=" + url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        records = [json.loads(line) for line in defines.read_text().splitlines()]
+        self.assertEqual(records, [{".side-channel.json": {
+            "DSH_UPDATE_CHANNEL": "side", "DSH_UPDATE_FEED": url, "DSH_SIDE_CHANNEL_TOKEN": ""}}])
+
+    def test_ordinary_side_build_does_not_use_private_feed_config(self):
+        self.make_bundle("arm64", 2)
+        result = self.run_script("--side")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(arg.startswith("--dart-define-from-file=") and ".side-channel.json" in arg for arg in self.calls()[0]))
+        self.assertFalse((self.root / "app/build/.side-channel.json").exists())
+
+    def test_private_side_feed_rejects_invalid_flags_and_urls_before_flutter(self):
+        url = "https://updates.example.test/side/update.json"
+        token = self.root / "feed.token"
+        token.write_text("fixture-secret\n")
+        self.env["DSH_BETA_TOKEN_FILE"] = str(token)
+        token.chmod(0o600)
+        cases = [
+            (("--test-feed-token-file", str(token)), "--test-feed-token-file needs --test-feed"),
+            (("--test-feed", url), "--test-feed requires --side release"),
+            (("--side", "--test-feed", url, "--run"), "cannot be combined"),
+            (("--side", "--test-feed", url, "--beta"), "cannot be combined"),
+            (("--side", "--test-feed", url, "--debug"), "release arm64 builds only"),
+            (("--side", "--test-feed", url, "-f", "x64"), "release arm64 builds only"),
+            (("--side", "--test-feed", url, "-f", "all"), "release arm64 builds only"),
+            (("--side", "--test-feed", "http://updates.example.test/side/update.json"), "must be an HTTPS"),
+            (("--side", "--test-feed", "https://updates.example.test/other/update.json"), "must be an HTTPS"),
+            (("--side", "--test-feed", url + "?x=1"), "must be an HTTPS"),
+            (("--side", "--test-feed", "https://user:pass@updates.example.test/side/update.json"), "must be an HTTPS"),
+            (("--side", "--test-feed", url, "--test-feed-token-file", str(self.root / "missing.token")), "missing or empty"),
+        ]
+        for args, message in cases:
+            with self.subTest(args=args):
+                self.assert_blocked(self.run_script(*args), message)
+        if os.name == "posix":
+            token.chmod(0o644)
+            self.assert_blocked(self.run_script("--side", "--test-feed", url, "--test-feed-token-file", str(token)), "mode 644")
+
+    def test_private_side_feed_dry_run_does_not_write_config_or_call_flutter(self):
+        url = "https://updates.example.test/side/update.json"
+        result = self.run_script("--side", "--test-feed", url, "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / "app/build/.side-channel.json").exists())
+        self.assertIn("--dart-define-from-file=", result.stdout)
 
     def test_leading_zero_build_number_uses_one_decimal_value(self):
         result = self.run_script("--debug", "-n", "00010251234")

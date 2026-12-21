@@ -8,6 +8,10 @@
 /// Build-time overrides (no code change needed):
 /// - `--dart-define=DSH_UPDATE_CHANNEL=run` locks the build to the public
 ///   preview track (`dl.chimneys.ai/run/update.json`, no GitHub or mirrors);
+/// - `--dart-define=DSH_UPDATE_CHANNEL=side` with
+///   `--dart-define=DSH_UPDATE_FEED=https://updates.example/side/update.json`
+///   locks a Goal test build to its private side feed (no GitHub, mirrors or
+///   beta); `DSH_SIDE_CHANNEL_TOKEN` optionally authenticates that feed;
 /// - `--dart-define=DSH_BETA_CHANNEL_ORIGIN=https://example.com` moves the beta
 ///   channel;
 /// - `--dart-define=DSH_UPDATE_MIRROR=https://example.com` moves the copy of
@@ -50,6 +54,11 @@ const updateDownloadOrigin = 'https://dl.chimneys.ai';
 const runUpdateChannel = 'run';
 const runUpdateFeedPath = '/run/$updateManifestName';
 
+/// Private Goal test track (package `...dsh_app.test`): only its own HTTPS
+/// `/side/update.json` and files below `/side/`. The bearer token is optional.
+const sideUpdateChannel = 'side';
+const sideUpdateFeedPath = '/side/$updateManifestName';
+
 /// The beta channel: `<origin>/beta/update.json` and `<origin>/beta/<version>/<file>`,
 /// both behind `Authorization: Bearer <token>`. The token is compiled into beta
 /// builds; it only ever goes to [origin] over HTTPS, under `/beta/` (dart:io
@@ -87,6 +96,43 @@ class UpdateChannel {
 
   @override
   String toString() => 'UpdateChannel <$origin>';
+}
+
+/// The private Goal test feed. It has no fallback to official sources: a
+/// missing or invalid feed leaves the build with no metadata endpoints. A
+/// token, when present, only travels to files on the configured origin under
+/// `/side/`; it never appears in the URL or toString().
+class SideUpdateChannel {
+  SideUpdateChannel._(this.origin, this.token);
+
+  static const endpointId = 'side';
+
+  static SideUpdateChannel? tryCreate({required String feed, String token = ''}) {
+    final uri = Uri.tryParse(feed.trim());
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment || uri.hasAuthority && uri.host.contains('%')) return null;
+    if (uri.path != sideUpdateFeedPath) return null;
+    final loopback = uri.host == 'localhost' || uri.host == '127.0.0.1';
+    if (uri.scheme != 'https' && !(uri.scheme == 'http' && loopback)) return null;
+    return SideUpdateChannel._(uri.replace(path: ''), token.trim());
+  }
+
+  final Uri origin;
+  final String token;
+
+  Uri get manifest => origin.replace(path: sideUpdateFeedPath);
+
+  bool covers(Uri url) {
+    if (url.scheme != origin.scheme || url.host != origin.host || url.port != origin.port || url.userInfo.isNotEmpty) {
+      return false;
+    }
+    if (!url.path.startsWith('/side/') || url.path.contains('\\') || url.path.contains('%') || url.host.contains('%')) return false;
+    return !url.pathSegments.any((segment) => segment == '.' || segment == '..');
+  }
+
+  Map<String, String> get headers => token.isEmpty ? const {} : {'authorization': 'Bearer $token'};
+
+  @override
+  String toString() => 'SideUpdateChannel <$origin>';
 }
 
 /// A way to reach github.com release files. [prefix] null is GitHub itself;
@@ -154,9 +200,13 @@ const _mirrorsDefine = String.fromEnvironment('DSH_UPDATE_MIRRORS', defaultValue
 const _channelDefine = String.fromEnvironment('DSH_UPDATE_CHANNEL');
 const _betaTokenDefine = String.fromEnvironment('DSH_BETA_CHANNEL_TOKEN');
 const _betaOriginDefine = String.fromEnvironment('DSH_BETA_CHANNEL_ORIGIN', defaultValue: updateMirrorOrigin);
+const _sideTokenDefine = String.fromEnvironment('DSH_SIDE_CHANNEL_TOKEN');
 
 /// Whether this build is pinned to the standalone `DSH Run` preview track.
 bool get isRunUpdateChannel => _channelDefine.trim().toLowerCase() == runUpdateChannel;
+
+/// Whether this build is pinned to the private Goal test feed.
+bool get isSideUpdateChannel => _channelDefine.trim().toLowerCase() == sideUpdateChannel;
 
 /// The configuration the app ships with (see the library comment for overrides).
 UpdateSources defaultUpdateSources() => buildUpdateSources(
@@ -164,7 +214,7 @@ UpdateSources defaultUpdateSources() => buildUpdateSources(
   feed: _feedDefine == _unset ? null : _feedDefine,
   accelerators: _mirrorsDefine == _unset ? null : _mirrorsDefine,
   updateChannel: _channelDefine,
-  channelToken: _betaTokenDefine,
+  channelToken: isSideUpdateChannel ? _sideTokenDefine : _betaTokenDefine,
   channelOrigin: _betaOriginDefine,
 );
 
@@ -173,7 +223,9 @@ UpdateSources defaultUpdateSources() => buildUpdateSources(
 /// (null = the mirror's, '' = none); [accelerators] a comma list replacing
 /// [publicMirrors] (null = keep them); [updateChannel] `'run'` pins updates
 /// strictly to `<mirror>/run/update.json` (no GitHub, no mirrors, no beta
-/// token); [channelToken] turns on the beta channel at [channelOrigin] ('' = off).
+/// token); `'side'` locks it to the private [feed] under `/side/` (optional
+/// [channelToken], never an official fallback); otherwise [channelToken] turns
+/// on the beta channel at [channelOrigin] ('' = off).
 UpdateSources buildUpdateSources({
   String mirror = updateDownloadOrigin,
   String? feed,
@@ -183,7 +235,18 @@ UpdateSources buildUpdateSources({
   String channelOrigin = updateMirrorOrigin,
 }) {
   final origin = mirror.trim().replaceFirst(RegExp(r'/+$'), '');
-  if (updateChannel.trim().toLowerCase() == runUpdateChannel) {
+  final channelName = updateChannel.trim().toLowerCase();
+  if (channelName == sideUpdateChannel) {
+    final side = SideUpdateChannel.tryCreate(feed: feed ?? '', token: channelToken);
+    return UpdateSources(
+      sideChannel: side,
+      feed: null,
+      useGithubApi: false,
+      mirrors: const [],
+      sourceScope: 'side:${side?.manifest ?? 'invalid'}',
+    );
+  }
+  if (channelName == runUpdateChannel) {
     final runFeedUrl = feed ?? (origin.isEmpty ? '' : '$origin$runUpdateFeedPath');
     return UpdateSources(
       channel: null,
@@ -249,14 +312,40 @@ class UpdateEndpoint {
 /// accelerators. A previously selected accelerator wins ties among accelerators.
 /// Downloads use the asset URL and its configured mirrors as before.
 class UpdateSources {
-  const UpdateSources({this.channel, this.feed, this.useGithubApi = true, this.mirrors = const [UpdateMirror.github]});
+  const UpdateSources({
+    this.channel,
+    this.sideChannel,
+    this.feed,
+    this.useGithubApi = true,
+    this.mirrors = const [UpdateMirror.github],
+    this.sourceScope,
+  });
 
   final UpdateChannel? channel;
+
+  /// Private Goal test feed; exclusive with official metadata and downloads.
+  final SideUpdateChannel? sideChannel;
+
   final Uri? feed;
   final bool useGithubApi;
   final List<UpdateMirror> mirrors;
 
+  /// Identifies a dedicated feed whose cached offer must not leak into another
+  /// source. Null keeps the existing shared cache for ordinary builds.
+  final String? sourceScope;
+
   List<UpdateEndpoint> metadataEndpoints({String? preferred}) {
+    if (sideChannel case final side?) {
+      return [
+        UpdateEndpoint(
+          id: SideUpdateChannel.endpointId,
+          kind: EndpointKind.manifest,
+          url: side.manifest,
+          mirrorId: null,
+          headers: side.headers,
+        ),
+      ];
+    }
     final manifests = [
       if (feed case final feed?) UpdateEndpoint(id: 'feed', kind: EndpointKind.manifest, url: feed, mirrorId: null),
       for (final mirror in mirrors)
@@ -283,10 +372,18 @@ class UpdateSources {
   /// fallbacks), expanded through the mirrors with [preferredMirror] first.
   /// Non-GitHub URLs are used as they are; the beta channel's carry its token.
   List<DownloadUrl> downloadUrls(List<Uri> urls, {String? preferredMirror}) {
-    final ordered = _preferFirst(mirrors, (m) => m.id == preferredMirror);
+    final side = sideChannel;
+    if (side == null && (sourceScope?.startsWith('side:') ?? false)) return const [];
+    final ordered = side != null ? const <UpdateMirror>[] : _preferFirst(mirrors, (m) => m.id == preferredMirror);
     final seen = <Uri>{};
     final out = <DownloadUrl>[];
     for (final url in urls) {
+      if (side != null) {
+        if (side.covers(url) && seen.add(url)) {
+          out.add(DownloadUrl(url, mirrorId: null, label: url.host, headers: side.headers));
+        }
+        continue;
+      }
       if (url.host != 'github.com') {
         if (seen.add(url)) {
           final channel = this.channel;

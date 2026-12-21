@@ -325,17 +325,29 @@ class _ReadyApk {
 
 class AppUpdateController extends Notifier<AppUpdateState> {
   static const _autoKey = 'update_auto_check';
-  static const _skippedKey = 'update_skipped_version';
-  static const _checkedKey = 'update_last_checked';
-  static const _attemptKey = 'update_last_attempt';
-  static const _endpointKey = 'update_endpoint';
-  static const _mirrorKey = 'update_mirror';
-  static const _latestKey = 'update_latest';
+  static const _skippedBase = 'update_skipped_version';
+  static const _checkedBase = 'update_last_checked';
+  static const _attemptBase = 'update_last_attempt';
+  static const _endpointBase = 'update_endpoint';
+  static const _mirrorBase = 'update_mirror';
+  static const _latestBase = 'update_latest';
   static const _installedKey = 'update_installed_sha256';
   static const _patchFailedKey = 'update_patch_failed';
 
   /// Free space wanted on top of twice the APK (download + install staging).
   static const _spareBytes = 64 * 1024 * 1024;
+
+  /// Empty for the existing shared feed cache. A dedicated feed gets its own
+  /// keys so an offer, skip or check time cannot follow the phone to another
+  /// source. The token is never part of the key.
+  String _scope = '';
+  String _cacheKey(String base) => _scope.isEmpty ? base : '$base:$_scope';
+  String get _skippedKey => _cacheKey(_skippedBase);
+  String get _checkedKey => _cacheKey(_checkedBase);
+  String get _attemptKey => _cacheKey(_attemptBase);
+  String get _endpointKey => _cacheKey(_endpointBase);
+  String get _mirrorKey => _cacheKey(_mirrorBase);
+  String get _latestKey => _cacheKey(_latestBase);
 
   SharedPreferences? _prefs;
   late Future<void> _loading;
@@ -363,6 +375,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
 
   @override
   AppUpdateState build() {
+    _scope = ref.read(updateSourcesProvider).sourceScope ?? '';
     ref.onDispose(() => _cancel?.cancel());
     // The Root plugin went away: back to the normal installer, unless an
     // install is under way or still being verified (its result is kept).

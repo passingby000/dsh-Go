@@ -506,3 +506,21 @@ App 这边（`app/lib/update/delta.dart`、`app/lib/state/update_state.dart`）�
 - [ ] 下载中切到后台、断网再恢复、杀进程后重进：都能续传
 - [ ] 国产 ROM（vivo / 小米 / 华为）：自带的安装拦截页、「安全安装」流程不会让 App 卡在「安装中」（App 回到前台 3 秒后会自动放开）
 - [ ] 公共镜像实测可用；GitHub 不通时能回落
+
+## 测试版专属更新源（Goal 保留版）
+
+`--side` 默认仍检查官方源，官方 APK 的包名和签名与 `.test` 不同，不能作为测试版的自更新安装包。保留 Goal 跨轮授权的测试版使用独立 HTTPS 源。
+
+1. 将同签名 `.test` arm64 正式构建放到私有 HTTPS 主机的 `/side/` 目录；此目录专供该测试版，不与普通测试包共用。
+2. 在构建机运行以下命令。脚本核对包名、arm64、JNI、固定签名和版本递增后，将 APK 复制到输出目录，并原子写入 `SHA256SUMS` 与 `update.json`。旧 APK 保留；已存在不同字节的同名文件时拒绝覆盖。
+
+   ```sh
+   python3 tooling/side_update_feed.py <candidate.apk> --out <private-side-dir> --version X.Y.Z-goal.N+<versionCode> --notes <notes.md>
+   ```
+
+3. 将整个目录上传到 `/side/`，保留相对路径的资产 URL。若需要访问控制，`tooling/build-apk.sh --side --test-feed https://host/side/update.json --test-feed-token-file <token-file>` 把源与可选 Bearer 令牌编译进包；令牌文件应仅所有者可读（600/400），脚本清理临时配置，不打印令牌。源清单或下载失败时只报错，不向官方源或镜像回退。
+4. 在 App「设置 → 关于 → 检查更新」验证测试包的清单、下载、摘要和签名；安装仍由用户确认。
+
+这是独立的测试发布线，不改变官方 `release_assets.py`、公测、内测或 DSH Run 的发布流程。App 检查默认每 24 小时一次，也可手动检查；专用源的下载、缓存、跳过版本与检查时间与普通源隔离。
+
+测试构建的版本名仍要高于本机已装版本。升级官方 v2.2.0 的测试版候选是 `2.2.0-goal.1`，其预发布标识小于官方 `2.2.0`；它只与自己的源比较。后续保留版需同时增大版本名和 Android `versionCode`。

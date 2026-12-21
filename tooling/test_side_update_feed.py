@@ -76,14 +76,22 @@ class SideFeedTest(unittest.TestCase):
         self.assertEqual((self.out / expected_name).read_bytes(), self.apk.read_bytes())
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(["update.json", "SHA256SUMS", expected_name]))
 
+    def published_baseline(self, version="2.1.0+12211732"):
+        path = self.root / "published/update.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"schema": 1, "version": version, "assets": {"arm64": {}}}), encoding="utf-8")
+        return path
+
     def test_public_fork_release_uses_absolute_tagged_asset_urls(self):
-        manifest = self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE + "/")
+        manifest = self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE + "/",
+                                 previous_manifest=self.published_baseline())
         asset = 'dsh-go-test-2.2.0-goal.1-arm64.apk'
         self.assertEqual(manifest['assets']['arm64']['url'],
                          f'https://github.com/passingby000/dsh-Go/releases/download/v2.2.0-goal.1/{asset}')
         self.assertEqual(manifest['assets']['arm64']['name'], asset)
         with self.assertRaisesRegex(feed.FeedError, 'asset base'):
-            self.run_feed(asset_base_url='https://github.com/ccch1mneyyy/dsh-go/releases/download')
+            self.run_feed(asset_base_url='https://github.com/ccch1mneyyy/dsh-go/releases/download',
+                          previous_manifest=self.published_baseline())
         self.assertEqual(json.loads((self.out / 'update.json').read_text(encoding='utf-8')), manifest)
 
     def test_version_is_optional_but_when_given_must_match_name_and_code(self):
@@ -170,6 +178,50 @@ class SideFeedTest(unittest.TestCase):
             self.run_feed()
         self.assertEqual(target.read_bytes(), b"already served other file")
         self.assertEqual(json.loads((self.out / "update.json").read_text(encoding="utf-8"))["version"], "2.1.0+12211732")
+
+    def test_fresh_github_staging_requires_published_baseline_before_writing(self):
+        for baseline in (None, self.root / "missing/update.json"):
+            with self.subTest(baseline=baseline), self.assertRaises(feed.FeedError):
+                self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE, previous_manifest=baseline)
+            self.assertFalse(self.out.exists())
+        (self.root / "bad.json").write_text("{bad", encoding="utf-8")
+        with self.assertRaisesRegex(feed.FeedError, "not a valid side feed"):
+            self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE, previous_manifest=self.root / "bad.json")
+        self.assertFalse(self.out.exists())
+
+    def test_published_baseline_blocks_old_offers_even_with_empty_staging_and_archived_files(self):
+        baseline = self.published_baseline("2.2.0-goal.3+12212008")
+        for name, code, error in (("2.2.0-goal.3", 12212009, "must be newer"),
+                                  ("2.2.0-goal.2", 12212009, "must be newer"),
+                                  ("2.2.0-goal.4", 12212008, "must be greater")):
+            with self.subTest(name=name, code=code):
+                self.name, self.code = name, code
+                with self.assertRaisesRegex(feed.FeedError, error):
+                    self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE, previous_manifest=baseline)
+                self.assertFalse(self.out.exists())
+        self.name, self.code = "2.2.0-goal.4", 12212009
+        self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE, previous_manifest=baseline)
+        # Retaining a local previous offer still enforces the newer published baseline.
+        self.name, self.code = "2.2.0-goal.5", 12212010
+        self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE, previous_manifest=baseline)
+        self.name, self.code = "2.2.0-goal.4", 12212011
+        with self.assertRaisesRegex(feed.FeedError, "must be newer"):
+            self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE, previous_manifest=baseline)
+        self.assertEqual(len(list(self.out.glob("*.apk"))), 2)
+
+    def test_cli_forwards_published_baseline_to_github_generation(self):
+        baseline = self.published_baseline("2.2.0-goal.3+12212008")
+        result = {"version": "2.2.0-goal.4+12212009",
+                  "assets": {"arm64": {"sha256": "a" * 64, "name": "candidate.apk"}}}
+        argv = ["side_update_feed.py", str(self.apk), "--out", str(self.out),
+                "--github-release-assets", "--previous-manifest", str(baseline)]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(feed, "generate", return_value=result) as generate, \
+                mock.patch("builtins.print"):
+            feed.main()
+        generate.assert_called_once_with(self.apk, self.out, version=None, notes="",
+                                         asset_base_url=feed.GITHUB_ASSET_BASE,
+                                         previous_manifest=baseline, aapt2=None, apksigner=None)
 
     def test_missing_apk_or_sdk_tools_fails_without_publishing(self):
         self.apk.unlink()

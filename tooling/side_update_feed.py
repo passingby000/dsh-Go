@@ -8,7 +8,8 @@ For GitHub, --asset-base-url sets the tagged Release download URL prefix. The
 app reads that fork release only, never official releases or mirrors.
 
 Every run must increase both versionCode and the semver version name relative
-to the update.json already in --out. Old APKs stay in place. This script does
+to the update.json already in --out and any --previous-manifest. GitHub release
+staging in a fresh directory requires that published baseline. Old APKs stay in place. This script does
 not upload, install, sign, or print private credentials.
 """
 from __future__ import annotations
@@ -117,6 +118,11 @@ def previous_offer(out: pathlib.Path) -> tuple[str, int] | None:
     manifest_path = out / "update.json"
     if not manifest_path.exists():
         return None
+    return read_offer(manifest_path)
+
+
+def read_offer(manifest_path: pathlib.Path) -> tuple[str, int]:
+    """Read a published baseline; a missing or malformed file stops the run."""
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if not isinstance(manifest, dict) or manifest.get("schema") != 1:
@@ -132,7 +138,7 @@ def previous_offer(out: pathlib.Path) -> tuple[str, int] | None:
             raise ValueError("missing arm64 asset")
         return name, build
     except (OSError, ValueError, TypeError) as error:
-        raise FeedError(f"existing {manifest_path} is not a valid side feed: {error}") from error
+        raise FeedError(f"{manifest_path} is not a valid side feed: {error}") from error
 
 
 def atomic_write(path: pathlib.Path, text: str) -> None:
@@ -150,7 +156,7 @@ GITHUB_ASSET_BASE = "https://github.com/passingby000/dsh-Go/releases/download"
 
 
 def generate(apk: pathlib.Path, out: pathlib.Path, *, version: str | None = None, notes: str = "",
-             asset_base_url: str | None = None,
+             asset_base_url: str | None = None, previous_manifest: pathlib.Path | None = None,
              aapt2: str | None = None, apksigner: str | None = None,
              now: datetime.datetime | None = None) -> dict[str, object]:
     if asset_base_url is not None and asset_base_url not in (GITHUB_ASSET_BASE, GITHUB_ASSET_BASE + "/"):
@@ -182,8 +188,12 @@ def generate(apk: pathlib.Path, out: pathlib.Path, *, version: str | None = None
         raise FeedError(str(error)) from error
     verify_signer(apksigner, apk)
     previous = previous_offer(out)
-    if previous is not None:
-        old_name, old_code = previous
+    if asset_base_url is not None and previous is None and previous_manifest is None:
+        raise FeedError("GitHub release requires --previous-manifest with the published update.json")
+    baselines = [previous] if previous is not None else []
+    if previous_manifest is not None:
+        baselines.append(read_offer(previous_manifest))
+    for old_name, old_code in baselines:
         if code <= old_code:
             raise FeedError(f"versionCode {code} must be greater than the published {old_code}")
         if compare_names(name, old_name) <= 0:
@@ -234,12 +244,13 @@ def main() -> None:
     parser.add_argument("--version", help="expected X.Y.Z[-pre][+code]; fails if the APK differs")
     parser.add_argument("--notes", type=pathlib.Path, help="Markdown release notes (shown in the app)")
     parser.add_argument("--github-release-assets", action="store_true", help="use the public fork's tagged GitHub Release asset URLs")
+    parser.add_argument("--previous-manifest", type=pathlib.Path, help="published update.json baseline; required for GitHub release into a fresh output directory")
     parser.add_argument("--aapt2", help="aapt2 executable (default: PATH or ANDROID_HOME build-tools)")
     parser.add_argument("--apksigner", help="apksigner executable (default: PATH or ANDROID_HOME build-tools)")
     args = parser.parse_args()
     try:
         notes = args.notes.read_text(encoding="utf-8") if args.notes else ""
-        manifest = generate(args.apk, args.out, version=args.version, notes=notes, asset_base_url=GITHUB_ASSET_BASE if args.github_release_assets else None, aapt2=args.aapt2, apksigner=args.apksigner)
+        manifest = generate(args.apk, args.out, version=args.version, notes=notes, asset_base_url=GITHUB_ASSET_BASE if args.github_release_assets else None, previous_manifest=args.previous_manifest, aapt2=args.aapt2, apksigner=args.apksigner)
     except (FeedError, OSError) as error:
         parser.exit(1, f"side feed: {error}\n")
     asset = manifest["assets"]["arm64"]

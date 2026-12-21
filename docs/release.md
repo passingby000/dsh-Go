@@ -537,12 +537,17 @@ App 这边（`app/lib/update/delta.dart`、`app/lib/state/update_state.dart`）�
 3. 用仓库生成器产出发布目录；它对 APK 的包名、arm64、JNI 类、单一签名者、固定证书以及相对上次清单的版本名和 versionCode 双递增做门禁。
 
    ```sh
+   # 匿名取得当前线上基线，不能用旧版本或上一次本地目录代替。
+   mkdir -p published-goal
+   curl -fsSL -o published-goal/update.json \
+     'https://github.com/passingby000/dsh-Go/releases/latest/download/update.json'
    python3 tooling/side_update_feed.py <candidate.apk> --out dist-goal \
+     --previous-manifest published-goal/update.json \
      --version '<upstream>-goal.<N>+<versionCode>' --github-release-assets \
      --notes <notes.md>
    ```
 
-   清单里的资产 URL 为本 fork 的 `releases/download/v<版本名>/<资产>` 绝对地址。保留历史 APK；不要覆盖同 tag 的资产。
+   清单里的资产 URL 为本 fork 的 `releases/download/v<版本名>/<资产>` 绝对地址。GitHub 模式的 `--out` 若是新目录，必须带 `--previous-manifest` 指向已发布清单；已有输出目录也仍按其中的 `update.json` 核对，两个基线都必须低于本次版本名与 versionCode。基线缺失、损坏或门禁不通过时不写入任何发布文件。保留历史 APK；不要覆盖同 tag 的资产。
 4. 在已登录 `passingby000` 的机器检查当前账号、fork 与差异，推送到本 fork 的独立分支，在最终提交创建 tag，再创建**非预发布** Release。下面只操作本 fork，不操作上游：
 
    ```sh

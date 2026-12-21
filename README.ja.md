@@ -11,6 +11,8 @@
 
 <p align="center">
   DeepSeek Harness や各種コーディングエージェントをまとめて使えるコミュニティ製クライアント。<b>Android · iOS · HarmonyOS · Windows</b> 対応（<a href="docs/guide/README.md">ユーザーガイド</a> · <a href="docs/architecture.md">アーキテクチャ</a>）。
+
+> **Goal テスト版フォーク：** このリポジトリは [ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go) の公開フォークです。Android テスト版では同じ Goal の後続ターンにも Shizuku の許可を引き継ぎ、このフォークの GitHub Release から更新します。[違いとインストール・更新方法](docs/GOAL_TEST_FORK.md) · [メンテナーのリリース手順](docs/release.md#测试版专属更新源goal-保留版)。
 </p>
 
 <p align="center">

@@ -21,9 +21,9 @@
 #   --beta                           embed the beta channel token (internal builds only)
 #   --side                           test build that installs next to the released app
 #                                    (package ...dsh_app.test, named DSH Go 测试, own data)
-#   --test-feed URL                  --side release arm64 locked to a private /side/update.json
-#                                    (no official sources, beta or fallbacks)
-#   --test-feed-token-file FILE      optional bearer token for --test-feed (mode 600/400)
+#   --test-feed URL                  --side release arm64 locked to its own update.json:
+#                                    private /side/ or https://github.com/passingby000/dsh-Go/releases/latest/download/update.json
+#   --test-feed-token-file FILE      private-feed bearer token (mode 600/400); forbidden for GitHub
 #   --test-feed-skip-downloads       check metadata only (offline validation / first install); no APK or patch downloads
 #   --run                            preview track that installs next to DSH Go and updates
 #                                    only from its own feed (package ...dsh_app.run, named DSH Run)
@@ -157,7 +157,13 @@ fi
 if [[ -n $test_feed ]]; then
   ((side && !run && !want_beta)) || die "--test-feed requires --side release and cannot be combined with --run or --beta"
   [[ $mode == release && $flavor == arm64 && ${#flavors[@]} == 1 ]] || die "--test-feed is for release arm64 builds only"
-  [[ $test_feed =~ ^https://([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:]+\])(:[0-9]+)?/side/update\.json$ ]] || die "--test-feed must be an HTTPS /side/update.json URL without credentials, query or fragment"
+  github_feed='https://github.com/passingby000/dsh-Go/releases/latest/download/update.json'
+  if [[ $test_feed == "$github_feed" ]]; then
+    [[ -z $test_feed_token ]] || die "--test-feed-token-file is not used with the public GitHub feed"
+  else
+    [[ ! ${test_feed,,} =~ ^https://github\.com([:/]) ]] || die "--test-feed on github.com must be the canonical public fork release; use --test-feed-token-file only with your own private host"
+    [[ $test_feed =~ ^https://([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:]+\])(:[0-9]+)?/side/update\.json$ ]] || die "--test-feed must be an HTTPS /side/update.json URL or the canonical fork GitHub release, without credentials, query or fragment"
+  fi
   if [[ -n $test_feed_token ]]; then
     [[ -s $test_feed_token ]] || die "--test-feed-token-file is missing or empty"
     case "$(uname -s)" in
@@ -183,7 +189,7 @@ for f in "${flavors[@]}"; do
 done
 
 # Side/run builds: own package (app/android/app/build.gradle.kts).
-# --side stays on the released update feed (local testing); --run is pinned to its own feed.
+# --test-feed pins --side to a dedicated Goal feed; plain --side still follows the official feed (local testing); --run is pinned to its own feed.
 if ((run)); then
   [[ $mode == release ]] || die "--run is for release builds"
   export DSH_RUN_BUILD=1
@@ -195,7 +201,7 @@ elif ((side)); then
 else
   unset DSH_SIDE_BUILD DSH_RUN_BUILD
 fi
-echo "dsh-go $name ($code, $when) · $mode · ${flavors[*]}$( ((beta)) && echo ' · beta channel')$( ((side)) && echo ' · side (dsh_app.test)')$( [[ -n $test_feed ]] && echo ' · private test feed')$( ((run)) && echo ' · run (dsh_app.run)')$( ((star_on)) && echo ' · star prompt')"
+echo "dsh-go $name ($code, $when) · $mode · ${flavors[*]}$( ((beta)) && echo ' · beta channel')$( ((side)) && echo ' · side (dsh_app.test)')$( [[ -n $test_feed ]] && { if [[ $test_feed == "$github_feed" ]]; then echo ' · GitHub test feed'; else echo ' · private test feed'; fi; })$( ((run)) && echo ' · run (dsh_app.run)')$( ((star_on)) && echo ' · star prompt')"
 if ((dry)); then
   for c in "${commands[@]}"; do echo "(cd app && ${c% })"; done
   ((keep_daemon)) || echo "(cd app/android && ./gradlew --stop)"

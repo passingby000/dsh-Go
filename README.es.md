@@ -11,6 +11,8 @@
 
 <p align="center">
   Cliente comunitario para DeepSeek Harness y otros agentes de programación en <b>Android · iOS · HarmonyOS · Windows</b> (<a href="docs/guide/README.md">guía de uso</a> · <a href="docs/architecture.md">arquitectura</a>).
+
+> **Fork de pruebas Goal:** este repositorio es un fork público de [ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go). La compilación de pruebas para Android conserva los permisos de Shizuku aprobados por el usuario en los turnos siguientes del mismo Goal y se actualiza desde los GitHub Releases de este fork. [Diferencias, instalación y actualización](docs/GOAL_TEST_FORK.md) · [Guía de publicación](docs/release.md#测试版专属更新源goal-保留版).
 </p>
 
 <p align="center">

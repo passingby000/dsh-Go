@@ -11,6 +11,8 @@
 
 <p align="center">
   DeepSeek Harness와 여러 코딩 에이전트를 한데 묶은 커뮤니티 클라이언트. <b>Android · iOS · HarmonyOS · Windows</b> 지원 (<a href="docs/guide/README.md">사용자 가이드</a> · <a href="docs/architecture.md">아키텍처</a>).
+
+> **Goal 테스트 포크:** 이 저장소는 [ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go)의 공개 포크입니다. Android 테스트 빌드는 같은 Goal의 후속 턴에도 사용자가 승인한 Shizuku 권한을 유지하며, 이 포크의 GitHub Release에서 업데이트합니다. [차이점 및 설치·업데이트 방법](docs/GOAL_TEST_FORK.md) · [유지관리자 릴리스 안내](docs/release.md#测试版专属更新源goal-保留版)。
 </p>
 
 <p align="center">

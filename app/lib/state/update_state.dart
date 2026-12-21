@@ -29,7 +29,7 @@ import 'root_state.dart' show localRootUnlockedProvider;
 // ── Seams (tests override these) ─────────────────────────────────────────────
 
 final updateHttpProvider = Provider<UpdateHttp>(
-  (ref) => IoUpdateHttp(followRedirects: ref.watch(updateSourcesProvider).sideChannel == null),
+  (ref) => IoUpdateHttp(followRedirects: ref.watch(updateSourcesProvider).sideChannel?.followRedirects ?? true),
 );
 final updateInstallerProvider = Provider<UpdateInstaller>(
   (ref) => ref.watch(operatingSystemProvider) == 'windows' ? WindowsUpdateInstaller() : const ChannelUpdateInstaller(),

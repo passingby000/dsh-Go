@@ -360,4 +360,104 @@ void main() {
       }
     });
   });
+
+group('public GitHub fork release', () {
+  const repo = githubSideRepo;
+  const asset = 'dsh-go-test-2.2.0-goal.1-arm64.apk';
+  final githubSources = buildUpdateSources(updateChannel: 'side', feed: githubSideFeed);
+  Uri assetAt(String tag, [String file = asset]) => Uri.parse('https://github.com/$repo/releases/download/$tag/$file');
+  final manifest = jsonEncode({
+    'schema': 1, 'version': '2.2.0-goal.1+12211733', 'tag': 'v2.2.0-goal.1',
+    'assets': {'arm64': {
+      'name': asset, 'url': assetAt('v2.2.0-goal.1').toString(),
+      'size': _bytes.length, 'sha256': sha256.convert(_bytes).toString(),
+    }},
+  });
+
+  test('canonical feed has no token, follows GitHub redirects and stays exclusive', () {
+    final side = githubSources.sideChannel!;
+    expect(side.manifest.toString(), 'https://github.com/passingby000/dsh-Go/releases/latest/download/update.json');
+    expect(side.followRedirects, isTrue);
+    final endpoints = githubSources.metadataEndpoints(preferred: 'api');
+    expect(endpoints.map((e) => e.id), ['side']);
+    expect(endpoints.single.headers, isEmpty);
+    expect(githubSources.sourceScope, startsWith('side:https://github.com/'));
+    expect(githubSources.downloadUrls([assetAt('v2.2.0-goal.1')]).single.headers, isEmpty);
+    final c = ProviderContainer(overrides: [updateSourcesProvider.overrideWithValue(githubSources)]);
+    addTearDown(c.dispose);
+    expect((c.read(updateHttpProvider) as IoUpdateHttp).followRedirects, isTrue);
+    for (final bad in [
+      '$githubSideFeed?x=1', '$githubSideFeed#x', 'http://github.com$githubSideFeedPath',
+      'https://github.com:8443$githubSideFeedPath', 'https://user@github.com$githubSideFeedPath',
+      'https://github.com/passingby000/dsh-Go/releases/tag/v2.2.0-goal.1',
+      'https://github.com/passingby000/dsh-go$githubSideFeedPath',
+      'https://github.com/passingby000/dsh-Go/release/latest/download/update.json',
+    ]) {
+      expect(SideUpdateChannel.tryCreate(feed: bad), isNull, reason: bad);
+    }
+    expect(SideUpdateChannel.tryCreate(feed: githubSideFeed, token: _token), isNull);
+    expect(SideUpdateChannel.tryCreate(feed: 'https://github.com/other/dsh-Go/side/update.json', token: _token), isNull);
+  });
+
+  test('only fork release asset paths are eligible: no official, mirror, tag traversal or query', () {
+    expect(githubSources.downloadUrls([
+      assetAt('v2.2.0-goal.1'), assetAt('v2.2.0-goal.1', 'SHA256SUMS'),
+    ]).map((d) => d.url), [assetAt('v2.2.0-goal.1'), assetAt('v2.2.0-goal.1', 'SHA256SUMS')]);
+    final assetUrl = assetAt('v2.2.0-goal.1').toString();
+    final assetPath = assetAt('v2.2.0-goal.1').path;
+    for (final bad in [
+      'https://github.com/ccch1mneyyy/dsh-go/releases/download/v2.2.0/dsh-go-2.2.0-arm64.apk',
+      '$assetUrl?token=x', '$assetUrl#x',
+      'http://github.com$assetPath', 'https://github.com:8443$assetPath',
+      'https://ghfast.top/https://github.com/passingby000/dsh-Go/releases/download/v1/a.apk',
+      'https://github.com/passingby000/dsh-Go/releases/download/.%2e/update.json',
+      'https://github.com/passingby000/dsh-Go/releases/download/v1/..',
+      'https://github.com/passingby000/dsh-Go/releases/download//a.apk',
+      'https://github.com/passingby000/dsh-Go/releases/latest/download/extra/a.apk',
+      'https://github.com/passingby000/dsh-Go/releases/tag/v1',
+    ]) {
+      expect(githubSources.downloadUrls([Uri.parse(bad)]), isEmpty, reason: bad);
+    }
+  });
+
+  test('automatic check, download and install follow only the fork release', () async {
+    final dir = Directory.systemTemp.createTempSync('dsh_github_side');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final apk = assetAt('v2.2.0-goal.1');
+    final http = FakeHttp({githubSideFeed: (_, _) => textResponse(manifest), apk.toString(): fileRoute(_bytes)});
+    final installer = FakeInstaller();
+    final c = ProviderContainer(overrides: [
+      updateHttpProvider.overrideWithValue(http),
+      updateInstallerProvider.overrideWithValue(installer),
+      updateSourcesProvider.overrideWithValue(githubSources),
+      updateClockProvider.overrideWithValue(() => DateTime(2026, 12, 21, 19)),
+      updateFlavorNameProvider.overrideWithValue('arm64'),
+      updateDirectoryProvider.overrideWithValue(() async => dir),
+    ]);
+    addTearDown(c.dispose);
+    SharedPreferences.setMockInitialValues({});
+    final controller = c.read(appUpdateProvider.notifier);
+    await controller.ready;
+    expect(await controller.autoCheckIfDue(), isTrue);
+    await controller.startDownload();
+    expect(c.read(appUpdateProvider).task, UpdateTaskPhase.ready);
+    await controller.install();
+    expect(installer.calls, containsAllInOrder(['inspect', 'install']));
+    expect(http.urls, [githubSideFeed, apk.toString()]);
+    expect(http.requests.every((r) => r.$2['authorization'] == null), isTrue);
+  });
+
+  test('invalid or unavailable public feed does not fall back', () async {
+    final invalid = buildUpdateSources(updateChannel: 'side', feed: 'https://example.org/side/update.json');
+    expect(invalid.metadataEndpoints().single.url, Uri.parse('https://example.org/side/update.json'));
+    final invalidGithub = buildUpdateSources(updateChannel: 'side', feed: githubSideFeed, channelToken: _token);
+    expect(invalidGithub.metadataEndpoints(), isEmpty);
+    expect(invalidGithub.downloadUrls([assetAt('v2.2.0-goal.1')]), isEmpty);
+    for (final route in <Route?>[null, (_, _) => textResponse('no', status: 404), (_, _) => textResponse('not json')]) {
+      final http = FakeHttp({githubSideFeed: ?route});
+      expect(await UpdateChecker(http: http, sources: githubSources).check(), isA<CheckFailed>());
+      expect(http.urls, [githubSideFeed]);
+    }
+  });
+});
 }

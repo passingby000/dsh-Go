@@ -375,6 +375,20 @@ apk.write_bytes(b'fake APK: shell flow only')
         self.assertEqual(records, [{".side-channel.json": {
             "DSH_UPDATE_CHANNEL": "side", "DSH_UPDATE_FEED": url, "DSH_SIDE_CHANNEL_TOKEN": ""}}])
 
+    def test_public_github_side_feed_uses_config_without_a_token(self):
+        self.make_bundle("arm64", 2)
+        defines = self.root / "defines.jsonl"
+        self.env["RUNTIME_GATE_TEST_DEFINES"] = str(defines)
+        url = "https://github.com/passingby000/dsh-Go/releases/latest/download/update.json"
+        result = self.run_script("--side", "--test-feed", url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        records = [json.loads(line) for line in defines.read_text().splitlines()]
+        self.assertEqual(records, [{ ".side-channel.json": {
+            "DSH_UPDATE_CHANNEL": "side", "DSH_UPDATE_FEED": url, "DSH_SIDE_CHANNEL_TOKEN": ""}}])
+        self.assertIn("GitHub test feed", result.stdout)
+        self.assertIn("--dart-define-from-file=", self.calls()[0][-4])
+        self.assertFalse((self.root / "app/build/.side-channel.json").exists())
+
     def test_ordinary_side_build_does_not_use_private_feed_config(self):
         self.make_bundle("arm64", 2)
         result = self.run_script("--side")
@@ -401,6 +415,11 @@ apk.write_bytes(b'fake APK: shell flow only')
             (("--side", "--test-feed", url + "?x=1"), "must be an HTTPS"),
             (("--side", "--test-feed", "https://user:pass@updates.example.test/side/update.json"), "must be an HTTPS"),
             (("--side", "--test-feed", url, "--test-feed-token-file", str(self.root / "missing.token")), "missing or empty"),
+            (("--side", "--test-feed", "https://github.com/passingby000/dsh-Go/releases/latest/download/update.json", "--test-feed-token-file", str(token)), "not used with the public GitHub feed"),
+            (("--side", "--test-feed", "https://github.com/ccch1mneyyy/dsh-go/releases/latest/download/update.json"), "canonical public fork"),
+            (("--side", "--test-feed", "https://github.com/passingby000/dsh-Go/releases/latest/download/other.json"), "canonical public fork"),
+            (("--side", "--test-feed", "https://github.com/passingby000/dsh-Go/side/update.json"), "canonical public fork"),
+            (("--side", "--test-feed", "https://github.com/passingby000/dsh-Go/releases/download/v2.2.0-goal.1/update.json"), "canonical public fork"),
         ]
         for args, message in cases:
             with self.subTest(args=args):

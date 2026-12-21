@@ -11,6 +11,8 @@
 
 <p align="center">
   Клиент сообщества для DeepSeek Harness и других агентов разработки на <b>Android · iOS · HarmonyOS · Windows</b> (<a href="docs/guide/README.md">руководство</a> · <a href="docs/architecture.md">архитектура</a>).
+
+> **Тестовая ветка Goal:** это публичный форк [ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go). В тестовой сборке Android разрешения Shizuku, подтверждённые пользователем, сохраняются на последующие ходы того же Goal, а обновления приходят из GitHub Releases этого форка. [Отличия, установка и обновление](docs/GOAL_TEST_FORK.md) · [Выпуск релиза для сопровождающего](docs/release.md#测试版专属更新源goal-保留版).
 </p>
 
 <p align="center">

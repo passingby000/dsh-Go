@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Build a private update feed for the same-signing DSH Go test app (.test).
+"""Build a Goal update feed for the same-signing DSH Go test app (.test).
 
 Reads one arm64 release APK, verifies its package, ABI, JNI classes and the
 fixed test signing certificate, then copies it into --out beside SHA256SUMS
-and update.json. Serve --out at the origin's /side/ path. The manifest uses a
-relative asset URL, and never falls back to official releases or mirrors.
+and update.json. Private hosting serves --out under /side/ with relative URL.
+For GitHub, --asset-base-url sets the tagged Release download URL prefix. The
+app reads that fork release only, never official releases or mirrors.
 
 Every run must increase both versionCode and the semver version name relative
 to the update.json already in --out. Old APKs stay in place. This script does
@@ -145,9 +146,15 @@ def atomic_write(path: pathlib.Path, text: str) -> None:
         raise
 
 
+GITHUB_ASSET_BASE = "https://github.com/passingby000/dsh-Go/releases/download"
+
+
 def generate(apk: pathlib.Path, out: pathlib.Path, *, version: str | None = None, notes: str = "",
+             asset_base_url: str | None = None,
              aapt2: str | None = None, apksigner: str | None = None,
              now: datetime.datetime | None = None) -> dict[str, object]:
+    if asset_base_url is not None and asset_base_url not in (GITHUB_ASSET_BASE, GITHUB_ASSET_BASE + "/"):
+        raise FeedError(f"asset base must be {GITHUB_ASSET_BASE}")
     if not apk.is_file():
         raise FeedError(f"APK not found: {apk}")
     aapt2 = aapt2 or find_aapt2()
@@ -185,14 +192,18 @@ def generate(apk: pathlib.Path, out: pathlib.Path, *, version: str | None = None
     size = apk.stat().st_size
     asset = f"dsh-go-test-{name}-arm64.apk"
     published = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(datetime.timezone.utc).replace(microsecond=0)
+    tag = f"v{name}"
+    url = asset
+    if asset_base_url is not None:
+        url = f"{GITHUB_ASSET_BASE}/{tag}/{asset}"
     manifest = {
         "schema": 1,
         "version": f"{name}+{code}",
-        "tag": f"v{name}",
+        "tag": tag,
         "title": f"DSH Go 测试 {name}",
         "publishedAt": published.isoformat().replace("+00:00", "Z"),
         "notes": notes.strip(),
-        "assets": {"arm64": {"name": asset, "size": size, "sha256": digest, "url": asset}},
+        "assets": {"arm64": {"name": asset, "size": size, "sha256": digest, "url": url}},
     }
     out.mkdir(parents=True, exist_ok=True)
     target = out / asset
@@ -222,12 +233,13 @@ def main() -> None:
     parser.add_argument("--out", type=pathlib.Path, required=True, help="directory to serve at https://host/side/")
     parser.add_argument("--version", help="expected X.Y.Z[-pre][+code]; fails if the APK differs")
     parser.add_argument("--notes", type=pathlib.Path, help="Markdown release notes (shown in the app)")
+    parser.add_argument("--github-release-assets", action="store_true", help="use the public fork's tagged GitHub Release asset URLs")
     parser.add_argument("--aapt2", help="aapt2 executable (default: PATH or ANDROID_HOME build-tools)")
     parser.add_argument("--apksigner", help="apksigner executable (default: PATH or ANDROID_HOME build-tools)")
     args = parser.parse_args()
     try:
         notes = args.notes.read_text(encoding="utf-8") if args.notes else ""
-        manifest = generate(args.apk, args.out, version=args.version, notes=notes, aapt2=args.aapt2, apksigner=args.apksigner)
+        manifest = generate(args.apk, args.out, version=args.version, notes=notes, asset_base_url=GITHUB_ASSET_BASE if args.github_release_assets else None, aapt2=args.aapt2, apksigner=args.apksigner)
     except (FeedError, OSError) as error:
         parser.exit(1, f"side feed: {error}\n")
     asset = manifest["assets"]["arm64"]

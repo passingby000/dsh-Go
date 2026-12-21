@@ -76,6 +76,16 @@ class SideFeedTest(unittest.TestCase):
         self.assertEqual((self.out / expected_name).read_bytes(), self.apk.read_bytes())
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(["update.json", "SHA256SUMS", expected_name]))
 
+    def test_public_fork_release_uses_absolute_tagged_asset_urls(self):
+        manifest = self.run_feed(asset_base_url=feed.GITHUB_ASSET_BASE + "/")
+        asset = 'dsh-go-test-2.2.0-goal.1-arm64.apk'
+        self.assertEqual(manifest['assets']['arm64']['url'],
+                         f'https://github.com/passingby000/dsh-Go/releases/download/v2.2.0-goal.1/{asset}')
+        self.assertEqual(manifest['assets']['arm64']['name'], asset)
+        with self.assertRaisesRegex(feed.FeedError, 'asset base'):
+            self.run_feed(asset_base_url='https://github.com/ccch1mneyyy/dsh-go/releases/download')
+        self.assertEqual(json.loads((self.out / 'update.json').read_text(encoding='utf-8')), manifest)
+
     def test_version_is_optional_but_when_given_must_match_name_and_code(self):
         for expected in ("2.2.0-goal.1", "2.2.0-goal.1+12211733"):
             with self.subTest(expected=expected):

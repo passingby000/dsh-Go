@@ -54,10 +54,14 @@ const updateDownloadOrigin = 'https://dl.chimneys.ai';
 const runUpdateChannel = 'run';
 const runUpdateFeedPath = '/run/$updateManifestName';
 
-/// Private Goal test track (package `...dsh_app.test`): only its own HTTPS
-/// `/side/update.json` and files below `/side/`. The bearer token is optional.
+/// Goal test track (package `...dsh_app.test`): only its own feed, never the
+/// official release. A private host serves `/side/update.json` with an optional
+/// bearer token; the public fork uses its latest GitHub Release.
 const sideUpdateChannel = 'side';
 const sideUpdateFeedPath = '/side/$updateManifestName';
+const githubSideRepo = 'passingby000/dsh-Go';
+const githubSideFeedPath = '/$githubSideRepo/releases/latest/download/$updateManifestName';
+const githubSideFeed = 'https://github.com$githubSideFeedPath';
 
 /// The beta channel: `<origin>/beta/update.json` and `<origin>/beta/<version>/<file>`,
 /// both behind `Authorization: Bearer <token>`. The token is compiled into beta
@@ -98,35 +102,53 @@ class UpdateChannel {
   String toString() => 'UpdateChannel <$origin>';
 }
 
-/// The private Goal test feed. It has no fallback to official sources: a
-/// missing or invalid feed leaves the build with no metadata endpoints. A
-/// token, when present, only travels to files on the configured origin under
-/// `/side/`; it never appears in the URL or toString().
+/// The Goal test feed. It has no fallback to official sources: a missing or
+/// invalid feed leaves the build with no metadata endpoints. A private host
+/// accepts only its `/side/` files and a token, and refuses redirects. The
+/// public fork accepts only its GitHub Release assets, has no token, and
+/// follows GitHub's anonymous download redirect to its asset CDN.
 class SideUpdateChannel {
-  SideUpdateChannel._(this.origin, this.token);
+  SideUpdateChannel._(this.origin, this.token, {this.isGithubRelease = false});
 
   static const endpointId = 'side';
 
   static SideUpdateChannel? tryCreate({required String feed, String token = ''}) {
     final uri = Uri.tryParse(feed.trim());
     if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment || uri.hasAuthority && uri.host.contains('%')) return null;
-    if (uri.path != sideUpdateFeedPath) return null;
+    final t = token.trim();
+    if (uri.scheme == 'https' && uri.host == 'github.com' && !uri.hasPort && uri.path == githubSideFeedPath) {
+      if (t.isNotEmpty) return null;
+      return SideUpdateChannel._(uri.replace(path: ''), t, isGithubRelease: true);
+    }
+    if (uri.host.toLowerCase() == 'github.com' || uri.path != sideUpdateFeedPath) return null;
     final loopback = uri.host == 'localhost' || uri.host == '127.0.0.1';
     if (uri.scheme != 'https' && !(uri.scheme == 'http' && loopback)) return null;
-    return SideUpdateChannel._(uri.replace(path: ''), token.trim());
+    return SideUpdateChannel._(uri.replace(path: ''), t);
   }
 
   final Uri origin;
   final String token;
 
-  Uri get manifest => origin.replace(path: sideUpdateFeedPath);
+  final bool isGithubRelease;
+
+  /// Only the anonymous GitHub Release feed follows the asset redirect.
+  bool get followRedirects => isGithubRelease;
+
+  Uri get manifest => isGithubRelease ? Uri.parse(githubSideFeed) : origin.replace(path: sideUpdateFeedPath);
 
   bool covers(Uri url) {
-    if (url.scheme != origin.scheme || url.host != origin.host || url.port != origin.port || url.userInfo.isNotEmpty) {
+    if (url.scheme != origin.scheme || url.host != origin.host || url.port != origin.port || url.userInfo.isNotEmpty || url.hasQuery || url.hasFragment) {
       return false;
     }
-    if (!url.path.startsWith('/side/') || url.path.contains('\\') || url.path.contains('%') || url.host.contains('%')) return false;
-    return !url.pathSegments.any((segment) => segment == '.' || segment == '..');
+    if (url.path.contains('\\') || url.path.contains('%') || url.host.contains('%')) return false;
+    if (url.pathSegments.any((segment) => segment.isEmpty || segment == '.' || segment == '..')) return false;
+    if (isGithubRelease) {
+      final repo = githubSideRepo.split('/');
+      final s = url.pathSegments;
+      return s.length == 6 && s[0] == repo[0] && s[1] == repo[1] && s[2] == 'releases' &&
+          ((s[3] == 'latest' && s[4] == 'download') || (s[3] == 'download' && s[4].isNotEmpty));
+    }
+    return url.path.startsWith('/side/');
   }
 
   Map<String, String> get headers => token.isEmpty ? const {} : {'authorization': 'Bearer $token'};

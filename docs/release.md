@@ -509,20 +509,65 @@ App 这边（`app/lib/update/delta.dart`、`app/lib/state/update_state.dart`）�
 
 ## 测试版专属更新源（Goal 保留版）
 
-`--side` 默认仍检查官方源，官方 APK 的包名和签名与 `.test` 不同，不能作为测试版的自更新安装包。保留 Goal 跨轮授权的测试版使用独立 HTTPS 源。
+本仓库是 [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-go) 的公开 AGPL-3.0 fork，保留上游署名。面向日常使用的功能差异是 Android 测试包的 **Goal 跨轮授权**：用户在目标存续期间确认一次后，固定点击、滑动、少量按键和读取屏幕尺寸的 shell 操作可跨轮使用 Shizuku；授权可撤销、到期或暂停，其他操作仍需原确认。测试分发与更新器按本线隔离，不向官方 App 提供新的分发源。完整说明和上游同步方法见 [Goal 测试版说明](GOAL_TEST_FORK.md)。
 
-1. 将同签名 `.test` arm64 正式构建放到私有 HTTPS 主机的 `/side/` 目录；此目录专供该测试版，不与普通测试包共用。
-2. 在构建机运行以下命令。脚本核对包名、arm64、JNI、固定签名和版本递增后，将 APK 复制到输出目录，并原子写入 `SHA256SUMS` 与 `update.json`。旧 APK 保留；已存在不同字节的同名文件时拒绝覆盖。
+官方 `.run` 是另一条预览线；这里的 `.test` 同时安装、独立数据。官方 APK 的包名和签名与 `.test` 不同，永远不能由 `.test` App 自更新安装。带 `--test-feed` 的测试构建只查自己的 HTTPS 源；源不可用、权限失败或返回损坏时显示失败，不向官方、beta、镜像或 DSH Run 回退。
+
+### 手机端自动更新的地址与首装
+
+- 固定源：`https://github.com/passingby000/dsh-Go/releases/latest/download/update.json`。GitHub 将清单和下载跳转到 Release 资产；跳转后没有认证信息。专用源允许这条公开 GitHub 下载路径跟随跳转，私有源仍禁止任何重定向。
+- Release 必须是正式发布（不是 Draft 或 GitHub 的 Pre-release），tag 为 `v<版本名>`，资产至少包含 `dsh-go-test-<版本名>-arm64.apk`、`SHA256SUMS`、`update.json`。版本名的 `-goal.N` 属于 App 的 semver 排序，与 GitHub 的 Pre-release 开关无关。
+- 已安装带专用源代码的 `.test` 包后，在「设置 → 关于 → 检查更新」可手动检查，也会按 App 原有节流自动检查。App 对清单、APK 大小和 SHA-256、`.test` 包名、与已装测试包一致的证书以及 Android 严格递增的 versionCode 做既有校验；下载后仍由系统安装确认。只检查同源发布线，不兼容官方 APK，也不迁移或清除旧测试数据。
+- 从没有专用源的旧测试包升级需手动首装一次新的同签名 APK；之后走 App 内更新。首次验证可用 `--test-feed-skip-downloads` 构建，它只显示新版信息，不下载或安装。
+
+### 构建与发布（维护者）
+
+1. 在隔离 checkout 同步上游正式版，按 [Goal 测试版说明](GOAL_TEST_FORK.md) 重放本 fork 的 Goal 改动。重新生成六语言、运行 Goal 与更新器回归。不要手改生成物。
+2. 在具备 Android SDK、Flutter 和既有测试签名密钥的构建机构造同签名候选。下面 `<upstream>` 是官方正式版本（当前为 `2.2.0`），`<N>` 大于上次已发布的 Goal 号；不提交密钥或本机路径。构建后记录 versionCode，从 `aapt2 dump badging <apk>` 读取。
 
    ```sh
-   python3 tooling/side_update_feed.py <candidate.apk> --out <private-side-dir> --version X.Y.Z-goal.N+<versionCode> --notes <notes.md>
+   # 与旧测试包相同的 debug keystore；Android 资源必须是已补齐六语言的源文件
+   # Linux 远端若用 Windows 导出的脚本，先统一构建副本的 CRLF，不改原仓库历史。
+   bash tooling/build-apk.sh --side --no-companion \
+     --test-feed 'https://github.com/passingby000/dsh-Go/releases/latest/download/update.json' \
+     --build-name '<upstream>-goal.<N>' -- --no-pub
    ```
 
-3. 将整个目录上传到 `/side/`，保留相对路径的资产 URL。若需要访问控制，`tooling/build-apk.sh --side --test-feed https://host/side/update.json --test-feed-token-file <token-file>` 把源与可选 Bearer 令牌编译进包；令牌文件应仅所有者可读（600/400），脚本清理临时配置，不打印令牌。源清单或下载失败时只报错，不向官方源或镜像回退。该源和文件下载不跟随 HTTP 重定向（3xx 按失败处理），以免把令牌或请求带到 `/side/` 之外；因此清单和资产应直接提供，CDN 跳转须由专用地址直接响应。
+   使用 Android home 的 `build-tools/36.0.0` 的 `apksigner` 验证同一测试证书 SHA-256 `9876f4c4a77012063b0a34ed446b587431710c8e27cb33aef69c8b2a0bd2504b`，并核对 `.test`、`arm64-v8a`、`versionName` 与大于上次的 `versionCode`。这条线使用测试证书，与官方发布证书不同。
+3. 用仓库生成器产出发布目录；它对 APK 的包名、arm64、JNI 类、单一签名者、固定证书以及相对上次清单的版本名和 versionCode 双递增做门禁。
 
-   首次从已装旧测试版切到带私有源的构建时，可加 `--test-feed-skip-downloads`：App 能检查并显示该源的新版本，但下载、安装和补丁下载保持禁用。它只是首装验证开关，不能替代后续带下载的正式构建；下一次升级需移除该参数并仍使用同一私有源与测试签名。
-4. 在 App「设置 → 关于 → 检查更新」验证测试包的清单、下载、摘要和签名；安装仍由用户确认。
+   ```sh
+   python3 tooling/side_update_feed.py <candidate.apk> --out dist-goal \
+     --version '<upstream>-goal.<N>+<versionCode>' --github-release-assets \
+     --notes <notes.md>
+   ```
 
-这是独立的测试发布线，不改变官方 `release_assets.py`、公测、内测或 DSH Run 的发布流程。App 检查默认每 24 小时一次，也可手动检查；专用源的下载、缓存、跳过版本与检查时间与普通源隔离。
+   清单里的资产 URL 为本 fork 的 `releases/download/v<版本名>/<资产>` 绝对地址。保留历史 APK；不要覆盖同 tag 的资产。
+4. 在已登录 `passingby000` 的机器检查当前账号、fork 与差异，推送到本 fork 的独立分支，在最终提交创建 tag，再创建**非预发布** Release。下面只操作本 fork，不操作上游：
 
-测试构建的版本名仍要高于本机已装版本。升级官方 v2.2.0 的测试版候选是 `2.2.0-goal.1`，其预发布标识小于官方 `2.2.0`；它只与自己的源比较。后续保留版需同时增大版本名和 Android `versionCode`。
+   ```sh
+   gh auth status
+   git push https://github.com/passingby000/dsh-Go.git HEAD:refs/heads/goal-test
+   git tag -a 'v<版本名>' -m 'DSH Go Goal test <版本名>'
+   git push https://github.com/passingby000/dsh-Go.git 'refs/tags/v<版本名>'
+   gh release create 'v<版本名>' dist-goal/dsh-go-test-<版本名>-arm64.apk \
+     dist-goal/SHA256SUMS dist-goal/update.json --repo passingby000/dsh-Go \
+     --title 'DSH Go 测试版 <版本名>' --notes-file <notes.md> --latest
+   ```
+
+   先确认同名 Release 不存在；失败可补传资产前不要移动 tag。不要对未验证的候选加 `--latest`。
+5. 匿名下载验证（不带 GitHub 登录令牌）：
+
+   ```sh
+   curl -fsSL -o update.json 'https://github.com/passingby000/dsh-Go/releases/latest/download/update.json'
+   curl -fsSL -o candidate.apk '<取自 update.json 的 arm64.url>'
+   sha256sum candidate.apk  # 与清单及资产 SHA256SUMS 一致
+   ```
+
+   核验 Release 的 `prerelease=false`、资产 URL 属于本 fork，并运行 `apksigner verify --print-certs candidate.apk` 对固定测试证书核验。最后在装有上一测试版的手机上手动检查、下载并确认安装。自动更新是否在真机完成，以该轮安装记录和重启后的版本信息为准，不以清单可读代替。
+
+### 私有 HTTPS 备用源
+
+同一构建可指向自备的 HTTPS `/side/update.json`，不使用 GitHub 地址时源码无默认回退。发布目录与清单由 `side_update_feed.py` 生成（省略 `--github-release-assets` 得到相对资产 URL）；按原目录上传到 `/side/`，保留 `SHA256SUMS`。给 `build-apk.sh --side --test-feed https://host/side/update.json [--test-feed-token-file <file>]` 编译配置：令牌文件应仅所有者可读（600/400），临时配置退出清理，不打印令牌；GitHub 公共源禁止携带令牌。私有源的清单和APK请求均不跟随 3xx，所以主机或 CDN 必须直接响应。公开 GitHub 源、私有源与官方源的已下载/跳过版本、检查节奏缓存按源作用域分开；缓存不保存令牌。
+
+以上命令与门禁不改变官方 `release_assets.py`、公测、内测或 DSH Run 发布流程；仓库默认发布脚本仍服务上游，本 fork 的 Release 只由上述显式 `dist-goal` 流程产生。

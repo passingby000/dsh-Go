@@ -11,6 +11,8 @@
 
 <p align="center">
   基于 DeepSeek Harness 的社区客户端，也支持接入其他编码 Agent，覆盖 <b>Android · iOS · 鸿蒙 · Windows</b>（<a href="docs/guide/README.md">使用指南</a> · <a href="docs/architecture.md">架构地图</a>）。
+
+> **Goal 测试版分支：** 本仓库是 [ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go) 的公开 fork。Android 测试包把用户确认的 Shizuku 权限保留到同一个 Goal 的后续轮次，并从本 fork 的 GitHub Release 更新。[区别、安装与手机更新方法](docs/GOAL_TEST_FORK.md) · [维护者发版指南](docs/release.md#测试版专属更新源goal-保留版)。
 </p>
 
 <p align="center">

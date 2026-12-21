@@ -554,6 +554,32 @@ class PhoneAndroidShellTest {
         }
     }
 
+    @Test fun resumedGoalAfterPauseOrDisarmRequiresFreshApproval() {
+        val first = goal()
+        // The Host increments the revision when pausing, resuming or rearming a disarmed Goal.
+        for (resumed in listOf(
+            first.copy(revision = 3L, phase = "active", activation = "armed"),
+            first.copy(revision = 2L, phase = "active", activation = "armed"),
+        )) {
+            Fixture().use { f ->
+                f.sessionId = first.sessionId
+                f.goalSnapshot = first
+                f.grants.authorize(first, "shizuku", 2000)
+                // No command runs while the Goal is stopped; the stored grant must not revive when
+                // the same Goal id becomes active and armed again at a later revision.
+                f.goalSnapshot = resumed
+                f.decision = Decision.ALLOW_ONCE
+                val out = f.call("input keyevent 3")
+                assertFalse(out.isError)
+                assertEquals(1, f.asks.size)
+                assertNotNull(f.asks.single().goal)
+                assertEquals("once", authorization(out))
+                assertNull(f.grants.grant(first.sessionId))
+                assertEquals(1, f.dispatches)
+            }
+        }
+    }
+
     @Test fun goalScopeDoesNotCrossSessionsOrIdentity() {
         Fixture().use { f ->
             val first = goal()

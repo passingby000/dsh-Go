@@ -252,6 +252,21 @@ void main() {
       expect(ordinaryHttp.urls, contains('https://github.com/ccch1mneyyy/dsh-go/releases/latest/download/update.json'));
     });
 
+    test('a first-install metadata-only build checks the private feed but cannot download or install', () async {
+      final sources = UpdateSources(sideChannel: _sources.sideChannel, sourceScope: _sources.sourceScope, metadataOnly: true);
+      expect(sources.metadataEndpoints().single.id, 'side');
+      expect(sources.downloadUrls([Uri.parse(_apkUrl)]), isEmpty);
+      final c = container(sources: sources);
+      final controller = await ready(c);
+      await controller.check();
+      expect(c.read(appUpdateProvider).latest, isNotNull);
+      expect(http.urls, [_feed]);
+      await controller.startDownload();
+      expect(c.read(appUpdateProvider).task, UpdateTaskPhase.idle);
+      expect(installer.calls, isEmpty);
+      expect(http.urls, [_feed]);
+    });
+
     test('an invalid side feed never checks, downloads or falls back', () async {
       final sources = buildUpdateSources(updateChannel: 'side', feed: 'https://updates.example/other/update.json', channelToken: _token);
       final c = container(sources: sources);

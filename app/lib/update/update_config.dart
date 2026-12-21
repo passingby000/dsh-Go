@@ -201,6 +201,7 @@ const _channelDefine = String.fromEnvironment('DSH_UPDATE_CHANNEL');
 const _betaTokenDefine = String.fromEnvironment('DSH_BETA_CHANNEL_TOKEN');
 const _betaOriginDefine = String.fromEnvironment('DSH_BETA_CHANNEL_ORIGIN', defaultValue: updateMirrorOrigin);
 const _sideTokenDefine = String.fromEnvironment('DSH_SIDE_CHANNEL_TOKEN');
+const _sideMetadataOnly = bool.fromEnvironment('DSH_SIDE_METADATA_ONLY');
 
 /// Whether this build is pinned to the standalone `DSH Run` preview track.
 bool get isRunUpdateChannel => _channelDefine.trim().toLowerCase() == runUpdateChannel;
@@ -244,6 +245,7 @@ UpdateSources buildUpdateSources({
       useGithubApi: false,
       mirrors: const [],
       sourceScope: 'side:${side?.manifest ?? 'invalid'}',
+      metadataOnly: _sideMetadataOnly,
     );
   }
   if (channelName == runUpdateChannel) {
@@ -319,6 +321,7 @@ class UpdateSources {
     this.useGithubApi = true,
     this.mirrors = const [UpdateMirror.github],
     this.sourceScope,
+    this.metadataOnly = false,
   });
 
   final UpdateChannel? channel;
@@ -333,6 +336,10 @@ class UpdateSources {
   /// Identifies a dedicated feed whose cached offer must not leak into another
   /// source. Null keeps the existing shared cache for ordinary builds.
   final String? sourceScope;
+
+  /// Private side builds used for the first same-signing install can check
+  /// the feed without offering an APK. Other channels keep downloading.
+  final bool metadataOnly;
 
   List<UpdateEndpoint> metadataEndpoints({String? preferred}) {
     if (sideChannel case final side?) {
@@ -373,7 +380,7 @@ class UpdateSources {
   /// Non-GitHub URLs are used as they are; the beta channel's carry its token.
   List<DownloadUrl> downloadUrls(List<Uri> urls, {String? preferredMirror}) {
     final side = sideChannel;
-    if (side == null && (sourceScope?.startsWith('side:') ?? false)) return const [];
+    if (metadataOnly || (side == null && (sourceScope?.startsWith('side:') ?? false))) return const [];
     final ordered = side != null ? const <UpdateMirror>[] : _preferFirst(mirrors, (m) => m.id == preferredMirror);
     final seen = <Uri>{};
     final out = <DownloadUrl>[];

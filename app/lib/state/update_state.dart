@@ -853,6 +853,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     await ready;
     final release = state.latest;
     final asset = state.asset;
+    if (ref.read(updateSourcesProvider).metadataOnly) return;
     if (!ref.mounted || release == null || asset == null || state.busy) return;
     final run = ++_run;
     bool owns() => ref.mounted && run == _run;

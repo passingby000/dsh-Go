@@ -519,6 +519,8 @@ App 这边（`app/lib/update/delta.dart`、`app/lib/state/update_state.dart`）�
    ```
 
 3. 将整个目录上传到 `/side/`，保留相对路径的资产 URL。若需要访问控制，`tooling/build-apk.sh --side --test-feed https://host/side/update.json --test-feed-token-file <token-file>` 把源与可选 Bearer 令牌编译进包；令牌文件应仅所有者可读（600/400），脚本清理临时配置，不打印令牌。源清单或下载失败时只报错，不向官方源或镜像回退。
+
+   首次从已装旧测试版切到带私有源的构建时，可加 `--test-feed-skip-downloads`：App 能检查并显示该源的新版本，但下载、安装和补丁下载保持禁用。它只是首装验证开关，不能替代后续带下载的正式构建；下一次升级需移除该参数并仍使用同一私有源与测试签名。
 4. 在 App「设置 → 关于 → 检查更新」验证测试包的清单、下载、摘要和签名；安装仍由用户确认。
 
 这是独立的测试发布线，不改变官方 `release_assets.py`、公测、内测或 DSH Run 的发布流程。App 检查默认每 24 小时一次，也可手动检查；专用源的下载、缓存、跳过版本与检查时间与普通源隔离。

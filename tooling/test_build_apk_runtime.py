@@ -189,6 +189,11 @@ apk.write_bytes(b'fake APK: shell flow only')
         path.write_text(json.dumps(data))
         return path, data
 
+    def assert_refused(self, result, message):
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(message, result.stderr)
+        self.assertEqual(self.calls(), [], "refused invocation must not reach Flutter")
+
     def assert_blocked(self, result, message):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(message, result.stderr)
@@ -344,6 +349,20 @@ apk.write_bytes(b'fake APK: shell flow only')
             "DSH_UPDATE_CHANNEL": "side", "DSH_UPDATE_FEED": url, "DSH_SIDE_CHANNEL_TOKEN": "fixture-secret"}}])
         self.assertFalse(side_json.exists())
         self.assertNotIn("fixture-secret", result.stdout + result.stderr)
+
+    def test_private_side_feed_can_check_metadata_without_enabling_downloads(self):
+        self.make_bundle("arm64", 2)
+        url = "https://updates.example.test/side/update.json"
+        result = self.run_script("--side", "--test-feed", url, "--test-feed-skip-downloads")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.calls()[0]
+        self.assertIn("--dart-define=DSH_SIDE_METADATA_ONLY=true", args)
+        self.assertIn("--dart-define-from-file=" + str(self.root / "app/build/.side-channel.json").replace("\\", "/"), args)
+        self.assertFalse((self.root / "app/build/.side-channel.json").exists())
+        self.assert_refused(self.run_script("--test-feed-skip-downloads"), "--test-feed-skip-downloads needs --test-feed")
+        result = self.run_script("--side", "--test-feed", url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("--dart-define=DSH_SIDE_METADATA_ONLY=true", self.calls()[0])
 
     def test_private_side_feed_token_is_optional(self):
         self.make_bundle("arm64", 2)

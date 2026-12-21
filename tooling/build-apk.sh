@@ -24,6 +24,7 @@
 #   --test-feed URL                  --side release arm64 locked to a private /side/update.json
 #                                    (no official sources, beta or fallbacks)
 #   --test-feed-token-file FILE      optional bearer token for --test-feed (mode 600/400)
+#   --test-feed-skip-downloads       check metadata only (offline validation / first install); no APK or patch downloads
 #   --run                            preview track that installs next to DSH Go and updates
 #                                    only from its own feed (package ...dsh_app.run, named DSH Run)
 #   --no-star                        release without the star prompt
@@ -50,7 +51,7 @@ OUT="$APP/build/app/outputs/flutter-apk"
 usage() { sed -n '2,43p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { echo "build-apk: $*" >&2; exit 1; }
 
-flavor=arm64 mode=release target='' code='' name='' dry=0 keep_daemon=0 want_beta=0 side=0 run=0 companion=1 no_companion=0 star=1 test_feed='' test_feed_token=''
+flavor=arm64 mode=release target='' code='' name='' dry=0 keep_daemon=0 want_beta=0 side=0 run=0 companion=1 no_companion=0 star=1 test_feed='' test_feed_token='' test_feed_metadata_only=0
 extra=()
 while (($#)); do
   case "$1" in
@@ -71,6 +72,7 @@ while (($#)); do
     --test-feed=*) test_feed=${1#*=}; shift ;;
     --test-feed-token-file) test_feed_token=${2:?--test-feed-token-file needs a file}; shift 2 ;;
     --test-feed-token-file=*) test_feed_token=${1#*=}; shift ;;
+    --test-feed-skip-downloads) test_feed_metadata_only=1; shift ;;
     --no-star) star=0; shift ;;
     --no-companion) companion=0 no_companion=1; shift ;;
     --dry-run) dry=1; shift ;;
@@ -146,6 +148,9 @@ star_on=0
 if ((run)) && ((side || want_beta)); then
   die "--run cannot be combined with --side or --beta"
 fi
+if ((test_feed_metadata_only)) && [[ -z $test_feed ]]; then
+  die "--test-feed-skip-downloads needs --test-feed"
+fi
 if [[ -n $test_feed_token && -z $test_feed ]]; then
   die "--test-feed-token-file needs --test-feed"
 fi
@@ -170,6 +175,7 @@ for f in "${flavors[@]}"; do
   [[ -n $target ]] && cmd+=(-t "$target")
   ((run)) && cmd+=("--dart-define=DSH_UPDATE_CHANNEL=run")
   [[ -n $test_feed ]] && cmd+=("--dart-define-from-file=$side_json")
+  [[ -n $test_feed && $test_feed_metadata_only == 1 ]] && cmd+=("--dart-define=DSH_SIDE_METADATA_ONLY=true")
   ((beta)) && cmd+=("--dart-define-from-file=$beta_json")
   ((star_on)) && cmd+=("--dart-define-from-file=../tooling/star-prompt-on.json")
   cmd+=("${extra[@]}")

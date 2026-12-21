@@ -10,6 +10,7 @@ import 'companion/companion_initiative_owner.dart' show companionInitiativeProvi
 import 'companion/companion_always_on.dart' show companionAlwaysOnOwnerProvider;
 import 'companion/companion_residency.dart' show companionResidencyProvider;
 import 'companion/companion_state.dart' show companionPhoneSessionsBridgeProvider;
+import 'phone/goal_shell_bridge.dart' show goalShellBridgeProvider;
 import 'state/phone_operator_state.dart' show phoneOperatorBridgeProvider;
 import 'pets/pet_overlay_bridge.dart' show petOverlayBridgeProvider;
 import 'pets/pet_sheets.dart';
@@ -257,6 +258,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     if (Platform.isAndroid) {
       ref.watch(companionPhoneSessionsBridgeProvider);
       ref.watch(phoneOperatorBridgeProvider);
+      ref.watch(goalShellBridgeProvider);
       ref.watch(localRootSyncProvider);
     }
     if (Platform.isAndroid || Platform.operatingSystem == 'ohos') {

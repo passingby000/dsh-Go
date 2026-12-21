@@ -1332,6 +1332,8 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         fun decide(d: Decision) { if (pending.resolve(d)) main.post { if (pendingConfirm === pending) dismissConfirm() } }
         // 允许一次 is the main answer; 本轮允许 (same app and kind, this turn only) stays beside 取消.
         // A visual scope is its own grant: allow visual taps for this task, or only this one step.
+        // A shell command under an active Goal adds 当前 Goal 全程允许 as a persistent scope; the
+        // 2×2 arrangement keeps every label readable and never hides the decline action.
         val visual = request.visualScope != null
         val round = !visual && request.allowRound
         val once = request.appPackages.isEmpty()
@@ -1349,21 +1351,41 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
             }) }
         }
         guarded += primary
-        card.addView(primary, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
         val decline = textButton(AppStrings.get(service, R.string.overlay_decline), c.ink, c) { decide(Decision.DENY) }
         decline.background = outlined(c)
-        if (round && once || visual) {
-            val second = GuardedButton(service, armedAt).apply {
+        val second = if (round && once || visual) {
+            GuardedButton(service, armedAt).apply {
                 text = AppStrings.get(service, if (round) R.string.overlay_allow_round else R.string.overlay_allow_once)
                 style(this, c.accentSoft, c.onAccentSoft, c)
                 setOnClickListener { decide(if (round) Decision.ALLOW_APP_FOR_TASK else Decision.ALLOW_ONCE) }
-            }
-            guarded += second
+            }.also { guarded += it }
+        } else null
+        val goalChoice = request.goal?.let {
+            GuardedButton(service, armedAt).apply {
+                text = AppStrings.get(service, R.string.phone_prompt_allow_goal)
+                style(this, c.accentSoft, c.onAccentSoft, c)
+                setOnClickListener { decide(Decision.ALLOW_GOAL) }
+            }.also { guarded += it }
+        }
+        if (goalChoice != null) {
+            // Row 1: 允许一次 (+ 本轮允许 when offered); row 2: 当前 Goal 全程允许 | 取消.
+            val first = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
+            first.addView(primary, LinearLayout.LayoutParams(0, dp(46), 1f))
+            if (second != null) first.addView(second, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
+            card.addView(first)
+            val last = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
+            last.addView(goalChoice, LinearLayout.LayoutParams(0, dp(46), 1f))
+            last.addView(decline, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
+            card.addView(last, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        } else if (second != null) {
+            card.addView(primary, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
             val row = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(second, LinearLayout.LayoutParams(0, dp(46), 1f))
             row.addView(decline, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
             card.addView(row)
         } else {
+            card.addView(primary, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
             card.addView(decline, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
         }
         root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))

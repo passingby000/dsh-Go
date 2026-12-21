@@ -4224,6 +4224,58 @@ class L10nKo extends L10n {
   String get androidShellErrorUnknown => '작업 결과를 확인하지 못했어요. 먼저 결과를 확인하세요. 이미 전송된 명령은 자동으로 재시도하지 마세요.';
 
   @override
+  String get goalShellGrantsTitle => 'Goal 전체 권한';
+
+  @override
+  String get goalShellGrantsHint =>
+      '현재 Goal에서 스크립트 작업을 허용하면 그 Goal의 저위험 명령은 확인을 생략해요. 고위험 명령, 실행 신원 변경, Goal 종료 시 허용이 무효화돼요.';
+
+  @override
+  String get goalShellGrantsNone => '아직 Goal 전체 권한이 없어요. 스크립트 작업의 네이티브 확인에서 \'이 Goal에서 허용\'을 선택하면 여기에 표시돼요.';
+
+  @override
+  String get goalShellGrantsUnavailable => '이 빌드에서는 권한 기록을 읽을 수 없어요. 앱을 업데이트한 뒤 다시 시도하세요.';
+
+  @override
+  String get goalShellRevoke => '취소';
+
+  @override
+  String get goalShellRevokeFailed => '권한 취소에 실패했어요. 다시 시도하세요.';
+
+  @override
+  String get goalShellGrantActive => '활성';
+
+  @override
+  String get goalShellGrantStale => '만료됨: 지금 Goal 상태를 읽을 수 없어요. 나중에 새로고침하세요.';
+
+  @override
+  String get goalShellGrantStaleGoal => '만료됨: Goal이 종료되었거나 더 이상 존재하지 않아요';
+
+  @override
+  String get goalShellGrantStaleReplaced => '만료됨: 다른 Goal이 현재 Goal이에요';
+
+  @override
+  String get goalShellGrantStalePhase => '만료됨: Goal이 실행 중이 아니에요';
+
+  @override
+  String get goalShellGrantStaleIdentity => '만료됨: 실행 신원이 변경되었어요';
+
+  @override
+  String get goalShellGrantNoObjective => '(목표 없음)';
+
+  @override
+  String get goalShellGrantScope => '세션';
+
+  @override
+  String get goalShellGrantIdentity => '신원';
+
+  @override
+  String get goalShellGrantTime => '허용 시각';
+
+  @override
+  String get goalShellRevoked => '권한을 취소했어요';
+
+  @override
   String get androidBackgroundProtectionTitle => '강화 백그라운드 보호';
 
   @override

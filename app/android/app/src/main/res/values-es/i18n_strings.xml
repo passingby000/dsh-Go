@@ -7,6 +7,7 @@
     <string name="self_update_wait_confirm">La solicitud anterior podría seguir ejecutándose en el instalador del sistema. Borrar este registro local no la cancela. Verifica primero que no haya ninguna instalación en curso. Borrar este registro no instala ni reintenta nada.</string>
     <string name="self_update_wait_end">Borrar registro de espera</string>
     <string name="phone_shell_confirm">Ejecutar un comando del sistema Android (%1$s, UID %2$s). Puede modificar ajustes del sistema o datos de apps. No aplican las exenciones de confirmación de pantalla. Permitir solo este comando:\n\n%3$s</string>
+    <string name="phone_shell_confirm_goal">Ejecutar un comando del sistema Android (%1$s, UID %2$s). «Permitir durante este Goal» solo cubre pulsaciones fijas, deslizamientos, algunas teclas y consultas del tamaño de pantalla para este Goal (%3$s). Los demás comandos de shell siguen la configuración de confirmación existente. Editar, pausar o finalizar el Goal requiere una nueva autorización.\n\n%4$s</string>
     <string name="background_shizuku_missing">No se detectó ninguna interfaz Shizuku / Sui disponible</string>
     <string name="background_sui_stopped">La interfaz Sui no está disponible en este momento</string>
     <string name="background_sui_permission">Permiso de Sui no concedido</string>

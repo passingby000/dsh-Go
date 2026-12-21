@@ -34,6 +34,10 @@ interface PhoneEnv {
     fun backgroundUnavailable(): String
     fun system(): SystemApi
     fun androidShell(): PhoneShellExecutor? = null
+    /** The engine session this core serves (injected by the process); null for non-session cores. */
+    val sessionId: String? get() = null
+    /** Goal-scope authority for Android Shell; null when no Goal bridge is available. */
+    fun goalShell(): ShellGoalContext? = null
     fun uiText(): PhoneUiText = PhoneUiText.DEFAULT
     fun zone(): ZoneId
     /** Tells the person what to fix (accessibility off, …); at most once per task and kind. */
@@ -1701,8 +1705,13 @@ class PhoneCore(
             Json.write(PhoneAndroidShell.failure("invalidArguments")), error = true)
         // Arbitrary system effects cannot become an implicitly verified UI replay route.
         skillTrace.markIncomplete(owner, PhoneTaskTrace.Gap.UNCERTAIN_RESULT)
+        // The Goal bridge knows the grants and asks the Host; the session id always comes from the
+        // process environment, never from the tool arguments.
+        val goalShell = env.goalShell()?.let { context ->
+            if (context.sessionId == null) context.copy(sessionId = env.sessionId) else context
+        }
         val result = PhoneAndroidShell.run(request, owner, tasks, scope, env.androidShell(),
-            env::enabled, env::isLocked, env::gate, ui)
+            env::enabled, env::isLocked, env::gate, ui, goalShell)
         val successfulExit = when (val code = result["exitCode"]) {
             is Int -> code == 0
             is Long -> code == 0L

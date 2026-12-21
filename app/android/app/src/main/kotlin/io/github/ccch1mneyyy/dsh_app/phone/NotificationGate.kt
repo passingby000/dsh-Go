@@ -55,11 +55,14 @@ class NotificationGate(
         PhoneRegistry.promptGate?.let { return it.confirm(request) }
         if (!available()) return Decision.UNAVAILABLE
         // A heads-up fits three answers: 允许一次 / 本轮允许 / 取消. A visual scope only ever
-        // authorizes one step, so it gets the two-answer form instead of a 本轮 grant.
+        // authorizes one step, so it gets the two-answer form instead of a 本轮 grant. A shell
+        // command under an active Goal uses the third slot for 当前 Goal 全程允许 (design §6.10).
+        val goal = request.goal
         val round = request.allowRound && request.visualScope == null
         val buttons = buildList {
             if (request.appPackages.isEmpty()) add(AppStrings.get(app, R.string.overlay_allow_once) to "allow")
-            if (round) add(AppStrings.get(app, R.string.overlay_allow_round) to "round")
+            if (goal != null) add(AppStrings.get(app, R.string.phone_prompt_allow_goal) to "goal")
+            else if (round) add(AppStrings.get(app, R.string.overlay_allow_round) to "round")
             add(AppStrings.get(app, R.string.overlay_decline) to "deny")
         }
         val title = if (request.firstInApp) AppStrings.get(app, R.string.overlay_open_app, request.appLabel ?: AppStrings.get(app, R.string.overlay_this_app)) else AppStrings.get(app, R.string.overlay_confirm_title)
@@ -74,6 +77,7 @@ class NotificationGate(
         return when (choice) {
             "allow" -> Decision.ALLOW_ONCE
             "round" -> Decision.ALLOW_APP_FOR_TASK
+            "goal" -> Decision.ALLOW_GOAL
             null -> Decision.TIMEOUT
             else -> Decision.DENY
         }

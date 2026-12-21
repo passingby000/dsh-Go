@@ -81,5 +81,22 @@
   "androidShellErrorInvalidResponse": "No valid native status was received. Refresh or update the app.",
   "androidShellErrorStopped": "This round has ended or is paused. Turn it on again and retry.",
   "androidShellErrorStopFailed": "Stopping was not confirmed. Refresh the status and retry stopping.",
-  "androidShellErrorUnknown": "The outcome could not be confirmed. Verify it first; never automatically retry a dispatched command."
+  "androidShellErrorUnknown": "The outcome could not be confirmed. Verify it first; never automatically retry a dispatched command.",
+  "goalShellGrantsTitle": "Goal-wide authorization",
+  "goalShellGrantsHint": "Once a script task is allowed for the current goal, low-risk commands in that goal stop asking. High-risk commands, an identity change or the goal ending still invalidate it.",
+  "goalShellGrantsNone": "No goal-wide authorization yet. Choose “Allow for this Goal” in a script task’s native confirmation and it appears here.",
+  "goalShellGrantsUnavailable": "This build cannot read the authorization records. Update the app and try again.",
+  "goalShellRevoke": "Revoke",
+  "goalShellRevokeFailed": "Revoking failed. Try again.",
+  "goalShellGrantActive": "Active",
+  "goalShellGrantStale": "Expired: the goal state cannot be read right now. Refresh later.",
+  "goalShellGrantStaleGoal": "Expired: the goal ended or no longer exists",
+  "goalShellGrantStaleReplaced": "Expired: a different goal is current",
+  "goalShellGrantStalePhase": "Expired: the goal is not running",
+  "goalShellGrantStaleIdentity": "Expired: the execution identity changed",
+  "goalShellGrantNoObjective": "(no objective)",
+  "goalShellGrantScope": "Session",
+  "goalShellGrantIdentity": "Identity",
+  "goalShellGrantTime": "Granted",
+  "goalShellRevoked": "Authorization revoked"
 }

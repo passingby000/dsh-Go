@@ -7,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../phone/android_shell_channel.dart';
+import '../../phone/goal_shell_bridge.dart';
+import '../../phone/goal_shell_scope.dart';
 import '../../state/phone_state.dart';
 import '../../state/root_state.dart';
 import '../common/app_dialog.dart';
+import '../common/brief_notice.dart';
 import '../common/list_page_row.dart';
 import '../common/risk_notice.dart';
 import '../shell/page_frame.dart';
@@ -66,6 +69,11 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
   String? _errorCode;
   int _read = 0;
   int _operation = 0;
+  GoalShellStatus _grants = const GoalShellStatus.unavailable();
+  List<_GoalShellGrantRow> _grantRows = const <_GoalShellGrantRow>[];
+  bool _grantsLoaded = false;
+  bool _grantBusy = false;
+  int _grantRead = 0;
 
   @override
   void initState() {
@@ -93,6 +101,53 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
       _status = status;
       _loading = false;
     });
+    unawaited(_refreshGrants());
+  }
+
+  /// Reads the native authorization store and compares every record with the
+  /// Host Goal read now. Display only: native rechecks on every command.
+  Future<void> _refreshGrants() async {
+    final read = ++_grantRead;
+    final bridge = ref.read(goalShellBridgeProvider);
+    final status = await bridge.status();
+    var rows = const <_GoalShellGrantRow>[];
+    if (status.available && status.grants.isNotEmpty) {
+      final goals = await Future.wait([for (final grant in status.grants) bridge.readGoal(grant.sessionId)]);
+      if (!mounted || read != _grantRead) return;
+      rows = [
+        for (var i = 0; i < status.grants.length; i++)
+          _GoalShellGrantRow(
+            grant: status.grants[i],
+            state: goalShellGrantState(
+              grant: status.grants[i],
+              goal: goals[i].snapshot,
+              goalAvailable: goals[i].available,
+              backend: _status.supported ? _status.backend.name : null,
+              uid: _status.uid,
+            ),
+          ),
+      ];
+    }
+    if (!mounted || read != _grantRead) return;
+    setState(() {
+      _grants = status;
+      _grantRows = rows;
+      _grantsLoaded = true;
+    });
+  }
+
+  Future<void> _revokeGrant(String sessionId) async {
+    if (_grantBusy) return;
+    setState(() => _grantBusy = true);
+    final result = await ref.read(goalShellBridgeProvider).revoke(sessionId: sessionId);
+    if (!mounted) return;
+    setState(() => _grantBusy = false);
+    if (!result.ok) {
+      showBriefNotice(context, context.l10n.goalShellRevokeFailed);
+      return;
+    }
+    await _refreshGrants();
+    if (mounted) showBriefNotice(context, context.l10n.goalShellRevoked);
   }
 
   Future<void> _run(Future<AndroidShellResult> Function() action) async {
@@ -342,6 +397,34 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
           ),
         ListPageCard(
           margin: _margin,
+          title: l10n.goalShellGrantsTitle,
+          children: [
+            ListPageRow(
+              key: const ValueKey('goal-shell-hint'),
+              leading: const SizedBox.shrink(),
+              title: l10n.goalShellGrantsHint,
+              titleMaxLines: 5,
+            ),
+            if (_grantsLoaded && !_grants.available)
+              ListPageRow(
+                key: const ValueKey('goal-shell-unavailable'),
+                leading: const SizedBox.shrink(),
+                title: l10n.goalShellGrantsUnavailable,
+                titleMaxLines: 3,
+              )
+            else if (_grantsLoaded && _grantRows.isEmpty)
+              ListPageRow(
+                key: const ValueKey('goal-shell-none'),
+                leading: const SizedBox.shrink(),
+                title: l10n.goalShellGrantsNone,
+                titleMaxLines: 5,
+              )
+            else
+              for (final row in _grantRows) _grantRow(l10n, row),
+          ],
+        ),
+        ListPageCard(
+          margin: _margin,
           children: [
             ListPageRow(
               key: const ValueKey('android-shell-stop'),
@@ -409,6 +492,47 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
         ),
       ],
     );
+  }
+
+  ListPageRow _grantRow(L10n l10n, _GoalShellGrantRow row) {
+    final grant = row.grant;
+    final subtitle = [
+      'Goal ${grant.shortGoalId}',
+      '${l10n.goalShellGrantScope}: ${grant.sessionId}',
+      '${l10n.goalShellGrantIdentity}: ${grant.backend}, UID ${grant.uid}',
+      '${l10n.goalShellGrantTime}: ${_grantTime(l10n, grant.createdAt)}',
+      _grantStateText(l10n, row.state),
+    ].join(String.fromCharCode(10));
+    return ListPageRow(
+      key: ValueKey('goal-shell-grant-${grant.sessionId}'),
+      icon: row.state == GoalShellGrantState.active ? AppIcons.allowed : AppIcons.blocked,
+      title: grant.summary.isEmpty ? l10n.goalShellGrantNoObjective : grant.summary,
+      titleMaxLines: 2,
+      subtitle: subtitle,
+      subtitleMaxLines: 7,
+      chevron: false,
+      trailing: TextButton(
+        key: ValueKey('goal-shell-revoke-${grant.sessionId}'),
+        onPressed: _grantBusy ? null : () => unawaited(_revokeGrant(grant.sessionId)),
+        child: Text(l10n.goalShellRevoke),
+      ),
+    );
+  }
+
+  static String _grantStateText(L10n l10n, GoalShellGrantState state) => switch (state) {
+    GoalShellGrantState.active => l10n.goalShellGrantActive,
+    GoalShellGrantState.goalEnded => l10n.goalShellGrantStaleGoal,
+    GoalShellGrantState.goalReplaced => l10n.goalShellGrantStaleReplaced,
+    GoalShellGrantState.goalInactive => l10n.goalShellGrantStalePhase,
+    GoalShellGrantState.identityChanged => l10n.goalShellGrantStaleIdentity,
+    GoalShellGrantState.unverified => l10n.goalShellGrantStale,
+  };
+
+  static String _grantTime(L10n l10n, DateTime time) {
+    final local = time.toLocal();
+    final minute = local.minute.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    return l10n.botsDateTime(l10n.monthDay(local), '$hour:$minute');
   }
 
   Widget _fact(String title, bool ready) => ListPageRow(
@@ -513,4 +637,12 @@ class _AdbInputDialogState extends State<_AdbInputDialog> {
       ],
     );
   }
+}
+
+/// One stored Goal authorization plus the state read for it.
+class _GoalShellGrantRow {
+  const _GoalShellGrantRow({required this.grant, required this.state});
+
+  final GoalShellGrant grant;
+  final GoalShellGrantState state;
 }

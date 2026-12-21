@@ -4357,6 +4357,60 @@ class L10nEn extends L10n {
       'The outcome could not be confirmed. Verify it first; never automatically retry a dispatched command.';
 
   @override
+  String get goalShellGrantsTitle => 'Goal-wide authorization';
+
+  @override
+  String get goalShellGrantsHint =>
+      'Once a script task is allowed for the current goal, low-risk commands in that goal stop asking. High-risk commands, an identity change or the goal ending still invalidate it.';
+
+  @override
+  String get goalShellGrantsNone =>
+      'No goal-wide authorization yet. Choose “Allow for this Goal” in a script task’s native confirmation and it appears here.';
+
+  @override
+  String get goalShellGrantsUnavailable =>
+      'This build cannot read the authorization records. Update the app and try again.';
+
+  @override
+  String get goalShellRevoke => 'Revoke';
+
+  @override
+  String get goalShellRevokeFailed => 'Revoking failed. Try again.';
+
+  @override
+  String get goalShellGrantActive => 'Active';
+
+  @override
+  String get goalShellGrantStale => 'Expired: the goal state cannot be read right now. Refresh later.';
+
+  @override
+  String get goalShellGrantStaleGoal => 'Expired: the goal ended or no longer exists';
+
+  @override
+  String get goalShellGrantStaleReplaced => 'Expired: a different goal is current';
+
+  @override
+  String get goalShellGrantStalePhase => 'Expired: the goal is not running';
+
+  @override
+  String get goalShellGrantStaleIdentity => 'Expired: the execution identity changed';
+
+  @override
+  String get goalShellGrantNoObjective => '(no objective)';
+
+  @override
+  String get goalShellGrantScope => 'Session';
+
+  @override
+  String get goalShellGrantIdentity => 'Identity';
+
+  @override
+  String get goalShellGrantTime => 'Granted';
+
+  @override
+  String get goalShellRevoked => 'Authorization revoked';
+
+  @override
   String get androidBackgroundProtectionTitle => 'Enhanced background protection';
 
   @override

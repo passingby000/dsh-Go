@@ -38,7 +38,7 @@ data class EnginePhonePrompt(
 
 enum class PromptKind { APPROVAL, REVIEW, NATIVE_CONFIRM, HANDOFF }
 enum class PromptSurface(val wire: String) { NONE("none"), OVERLAY("overlay"), NOTIFICATION("notification"), APP("app") }
-enum class PromptChoice { ALLOW_ONCE, ALLOW_APP, ALLOW_VISUAL, REJECT, OPEN, LATER, STOP, CONTINUE }
+enum class PromptChoice { ALLOW_ONCE, ALLOW_APP, ALLOW_VISUAL, ALLOW_GOAL, REJECT, OPEN, LATER, STOP, CONTINUE }
 
 /** Main-thread presenter. A handle only removes this presentation, never a successor. */
 interface PhonePromptPresenter {
@@ -47,7 +47,8 @@ interface PhonePromptPresenter {
 enum class PromptOutcome(val wire: String) {
     ALLOW_ONCE("allowed-once"), REJECT("rejected"), OPEN("open"), DISMISSED("dismissed"),
     TIMEOUT("timeout"), STOPPED("stopped"), UNAVAILABLE("unavailable"),
-    ALLOW_VISUAL("allowed-visual"), ALLOW_APP("allowed-app"), CONTINUE("continue"),
+    ALLOW_VISUAL("allowed-visual"), ALLOW_APP("allowed-app"), ALLOW_GOAL("allowed-goal"),
+    CONTINUE("continue"),
 }
 
 data class PromptContent(
@@ -66,20 +67,25 @@ data class PromptContent(
         PromptKind.APPROVAL -> listOf(PromptChoice.ALLOW_ONCE, PromptChoice.REJECT)
         PromptKind.REVIEW -> listOf(PromptChoice.OPEN, PromptChoice.LATER)
         PromptKind.HANDOFF -> listOf(PromptChoice.CONTINUE, PromptChoice.STOP)
-        // 允许一次 / 本轮允许 / 取消. A visual scope keeps its own grant and never inherits 本轮.
+        // 允许一次 / 本轮允许 / (当前 Goal 全程允许) / 取消. A visual scope keeps its own grant and
+        // never inherits 本轮; the GOAL answer is only offered when the Host goal was already checked.
         PromptKind.NATIVE_CONFIRM -> buildList {
             if (native?.visualScope != null) add(PromptChoice.ALLOW_VISUAL)
             if (native?.appPackages.isNullOrEmpty()) add(PromptChoice.ALLOW_ONCE)
             if (native?.visualScope == null && native?.allowRound != false) add(PromptChoice.ALLOW_APP)
+            if (native?.goal != null) add(PromptChoice.ALLOW_GOAL)
             add(PromptChoice.REJECT)
         }
     }
 
     /** A plan's app list may be clipped by notifications; approve it only on the full card. */
-    val notificationChoices: List<PromptChoice> get() =
-        if (kind == PromptKind.NATIVE_CONFIRM && !native?.appPackages.isNullOrEmpty())
-            listOf(PromptChoice.OPEN, PromptChoice.REJECT)
-        else choices.filterNot { it == PromptChoice.ALLOW_VISUAL }
+    val notificationChoices: List<PromptChoice> get() = when {
+        kind != PromptKind.NATIVE_CONFIRM -> choices.filterNot { it == PromptChoice.ALLOW_VISUAL }
+        !native?.appPackages.isNullOrEmpty() -> listOf(PromptChoice.OPEN, PromptChoice.REJECT)
+        // A heads-up fits three answers: 允许一次 / 当前 Goal 全程允许 / 取消.
+        native?.goal != null -> listOf(PromptChoice.ALLOW_ONCE, PromptChoice.ALLOW_GOAL, PromptChoice.REJECT)
+        else -> choices.filterNot { it == PromptChoice.ALLOW_VISUAL }
+    }
 }
 
 data class PromptResult(val outcome: PromptOutcome, val presented: PromptSurface, val reason: String? = null) {
@@ -211,6 +217,7 @@ class PromptTicket internal constructor(
             PromptChoice.ALLOW_ONCE -> PromptOutcome.ALLOW_ONCE
             PromptChoice.ALLOW_APP -> PromptOutcome.ALLOW_APP
             PromptChoice.ALLOW_VISUAL -> PromptOutcome.ALLOW_VISUAL
+            PromptChoice.ALLOW_GOAL -> PromptOutcome.ALLOW_GOAL
             PromptChoice.REJECT -> PromptOutcome.REJECT
             PromptChoice.OPEN -> PromptOutcome.OPEN
             PromptChoice.LATER -> PromptOutcome.DISMISSED
@@ -281,7 +288,7 @@ class PromptTicket internal constructor(
         val r = synchronized(lock) { result } ?: return PromptResult(PromptOutcome.UNAVAILABLE, surface, "unavailable")
         val authorizesContinuation = when (r.outcome) {
             PromptOutcome.ALLOW_ONCE, PromptOutcome.ALLOW_APP, PromptOutcome.ALLOW_VISUAL,
-            PromptOutcome.OPEN, PromptOutcome.CONTINUE -> true
+            PromptOutcome.ALLOW_GOAL, PromptOutcome.OPEN, PromptOutcome.CONTINUE -> true
             else -> false
         }
         return when {

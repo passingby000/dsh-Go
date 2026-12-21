@@ -347,6 +347,18 @@ interface PhoneDriver {
     fun foregroundPackage(): String?
 }
 
+/**
+ * The exact Host goal a 当前 Goal 全程允许 answer speaks for (design §6.2). Native only displays
+ * it; the id comes from the Host projection, never from model arguments.
+ */
+data class ConfirmGoal(
+    val sessionId: String,
+    val goalId: String,
+    /** Short goal id shown in the sentence. */
+    val label: String,
+    val objective: String,
+)
+
 data class ConfirmRequest(
     /** The full plain sentence shown to the person, e.g. 在「微信」给 张三 发送："晚上见". */
     val sentence: String,
@@ -365,13 +377,19 @@ data class ConfirmRequest(
     val visualScope: VisualScope? = null,
     /** Plan-start app approval: a task grant, with no single action to offer ALLOW_ONCE for. */
     val appPackages: Set<String> = emptySet(),
+    /** Present only for a LOW-risk Android Shell command under an active Goal (offers ALLOW_GOAL). */
+    val goal: ConfirmGoal? = null,
 )
 
 /**
  * The person's answer. 本轮允许 ([ALLOW_APP_FOR_TASK]) covers ordinary taps in this app during
  * the task; it does not create an independent visual scope grant or bypass the hard rules.
+ * [ALLOW_GOAL] stores a native goal-scope grant for LOW-risk shell commands (design §4) and
+ * authorizes the current command too.
  */
-enum class Decision { ALLOW_ONCE, ALLOW_APP_FOR_TASK, ALLOW_VISUAL_FOR_TASK, DENY, STOP, UNAVAILABLE, TIMEOUT }
+enum class Decision {
+    ALLOW_ONCE, ALLOW_APP_FOR_TASK, ALLOW_VISUAL_FOR_TASK, ALLOW_GOAL, DENY, STOP, UNAVAILABLE, TIMEOUT
+}
 
 enum class HandoffResult { CONTINUE, STOP, TIMEOUT, UNAVAILABLE, DISMISSED }
 

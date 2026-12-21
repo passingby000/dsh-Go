@@ -50,6 +50,7 @@ internal object PhonePromptUi {
         PromptChoice.ALLOW_ONCE -> R.string.phone_prompt_allow_once
         PromptChoice.ALLOW_APP -> R.string.phone_prompt_allow_app
         PromptChoice.ALLOW_VISUAL -> R.string.phone_prompt_allow_visual
+        PromptChoice.ALLOW_GOAL -> R.string.phone_prompt_allow_goal
         PromptChoice.REJECT -> R.string.phone_prompt_reject
         PromptChoice.OPEN -> R.string.phone_prompt_open
         PromptChoice.LATER -> R.string.phone_prompt_later

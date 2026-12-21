@@ -87,6 +87,7 @@ class PhonePrompts(
             PromptOutcome.ALLOW_ONCE -> Decision.ALLOW_ONCE
             PromptOutcome.ALLOW_APP -> Decision.ALLOW_APP_FOR_TASK
             PromptOutcome.ALLOW_VISUAL -> Decision.ALLOW_VISUAL_FOR_TASK
+            PromptOutcome.ALLOW_GOAL -> Decision.ALLOW_GOAL
             PromptOutcome.REJECT -> { onUserIntervened(taskOwner); Decision.DENY }
             PromptOutcome.STOPPED -> { onUserIntervened(taskOwner); Decision.STOP }
             PromptOutcome.UNAVAILABLE -> Decision.UNAVAILABLE

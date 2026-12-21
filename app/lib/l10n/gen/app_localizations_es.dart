@@ -4420,6 +4420,60 @@ class L10nEs extends L10n {
       'No se pudo confirmar el resultado. Verifícalo primero y nunca reintentes automáticamente un comando ya enviado.';
 
   @override
+  String get goalShellGrantsTitle => 'Autorización para todo el Goal';
+
+  @override
+  String get goalShellGrantsHint =>
+      'Cuando una tarea de script se permite para el Goal actual, los comandos de bajo riesgo de ese Goal dejan de pedir confirmación. Los comandos de alto riesgo, un cambio de identidad o el fin del Goal invalidan esta autorización.';
+
+  @override
+  String get goalShellGrantsNone =>
+      'Aún no hay autorización para todo el Goal. Elige «Permitir para este Goal» en la confirmación nativa de una tarea de script y aparecerá aquí.';
+
+  @override
+  String get goalShellGrantsUnavailable =>
+      'Esta compilación no puede leer los registros de autorización. Actualiza la app e inténtalo de nuevo.';
+
+  @override
+  String get goalShellRevoke => 'Revocar';
+
+  @override
+  String get goalShellRevokeFailed => 'No se pudo revocar. Inténtalo de nuevo.';
+
+  @override
+  String get goalShellGrantActive => 'Activa';
+
+  @override
+  String get goalShellGrantStale => 'Caducada: no se puede leer el estado del Goal ahora mismo. Actualiza más tarde.';
+
+  @override
+  String get goalShellGrantStaleGoal => 'Caducada: el Goal terminó o ya no existe';
+
+  @override
+  String get goalShellGrantStaleReplaced => 'Caducada: otro Goal es el actual';
+
+  @override
+  String get goalShellGrantStalePhase => 'Caducada: el Goal no está en curso';
+
+  @override
+  String get goalShellGrantStaleIdentity => 'Caducada: la identidad de ejecución cambió';
+
+  @override
+  String get goalShellGrantNoObjective => '(sin objetivo)';
+
+  @override
+  String get goalShellGrantScope => 'Sesión';
+
+  @override
+  String get goalShellGrantIdentity => 'Identidad';
+
+  @override
+  String get goalShellGrantTime => 'Concedida';
+
+  @override
+  String get goalShellRevoked => 'Autorización revocada';
+
+  @override
   String get androidBackgroundProtectionTitle => 'Protección en segundo plano mejorada';
 
   @override

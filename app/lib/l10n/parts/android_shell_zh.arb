@@ -81,5 +81,22 @@
   "androidShellErrorInvalidResponse": "没有收到有效的原生状态，请刷新或更新 App。",
   "androidShellErrorStopped": "本轮已结束或暂停，请重新开启后再试。",
   "androidShellErrorStopFailed": "未确认已停止，请刷新状态并重试停止。",
-  "androidShellErrorUnknown": "未能确认操作结果。先核实结果；已派发的命令不要自动重试。"
+  "androidShellErrorUnknown": "未能确认操作结果。先核实结果；已派发的命令不要自动重试。",
+  "goalShellGrantsTitle": "Goal 全程授权",
+  "goalShellGrantsHint": "脚本任务对当前 Goal 授权一次后，该 Goal 生命周期内的低风险命令不再逐次确认；高风险命令、身份变化或 Goal 结束仍会失效。",
+  "goalShellGrantsNone": "暂无 Goal 全程授权。在脚本任务的原生确认里选择「当前 Goal 全程允许」后，会显示在这里。",
+  "goalShellGrantsUnavailable": "当前版本无法读取授权记录，请更新 App 后重试。",
+  "goalShellRevoke": "撤销授权",
+  "goalShellRevokeFailed": "撤销授权失败，请重试。",
+  "goalShellGrantActive": "生效中",
+  "goalShellGrantStale": "已失效：当前读不到 Goal 状态，请稍后刷新。",
+  "goalShellGrantStaleGoal": "已失效：Goal 已结束或不存在",
+  "goalShellGrantStaleReplaced": "已失效：当前已换成另一个 Goal",
+  "goalShellGrantStalePhase": "已失效：Goal 已不在进行中",
+  "goalShellGrantStaleIdentity": "已失效：执行身份已改变",
+  "goalShellGrantNoObjective": "（没有目标说明）",
+  "goalShellGrantScope": "会话",
+  "goalShellGrantIdentity": "执行身份",
+  "goalShellGrantTime": "授权时间",
+  "goalShellRevoked": "已撤销授权"
 }

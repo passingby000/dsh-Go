@@ -1,5 +1,8 @@
 package io.github.ccch1mneyyy.dsh_app.phone
 
+import io.github.ccch1mneyyy.dsh_app.phone.goal.GoalShellGrants
+import io.github.ccch1mneyyy.dsh_app.phone.goal.GoalSnapshot
+import io.github.ccch1mneyyy.dsh_app.phone.goal.GrantStore
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.*
@@ -30,6 +33,16 @@ class PhoneAndroidShellTest {
         var capturedLive: (() -> Boolean)? = null
         val asks = mutableListOf<ConfirmRequest>()
         val statuses = mutableListOf<String?>()
+        class MemoryGrantStore : GrantStore {
+            var records: Map<String, String> = emptyMap()
+            override fun load(): Map<String, String> = records
+            override fun save(records: Map<String, String>) { this.records = records }
+        }
+        val grantStore = MemoryGrantStore()
+        val grants = GoalShellGrants(grantStore) { 42L }
+        var sessionId: String? = null
+        var goalSnapshot: GoalSnapshot? = null
+        var goalQueries = 0
         val executor = PhoneShellExecutor { ownerId, command, timeoutMs, stillWanted, confirm ->
             executorCalls++
             capturedOwner = ownerId
@@ -49,6 +62,11 @@ class PhoneAndroidShellTest {
             override fun policies() = this@Fixture.policies
             override fun isLocked() = locked
             override fun androidShell() = executor.takeIf { backendAvailable }
+            override val sessionId: String? get() = this@Fixture.sessionId
+            override fun goalShell() = ShellGoalContext(this@Fixture.sessionId, grants) { session ->
+                goalQueries++
+                goalSnapshot?.takeIf { it.sessionId == session }
+            }
             override fun gate() = if (!gateAvailable) null else object : UserGate {
                 override fun confirm(request: ConfirmRequest): Decision {
                     asks += request
@@ -76,6 +94,12 @@ class PhoneAndroidShellTest {
 
     private fun parse(command: Any?, extra: Map<String, Any?> = emptyMap()) =
         PhoneAndroidShell.parse(Args(mapOf("command" to command) + extra))
+
+    private fun goal(session: String = "session-1", id: String = "goal-1",
+                     phase: String = "active") = GoalSnapshot(session, id, 1L, "finish the task", phase, "armed")
+
+    private fun authorization(out: ToolOutput): Any? =
+        (Json.parse(out.text) as Map<*, *>)["authorization"]
 
     @Test fun parserPreservesTheEntireCommandAndUsesBoundedDefaultTimeout() {
         val command = " \tprintf '%s\n' 'a;b'\r\nprintf done\n "
@@ -236,6 +260,7 @@ class PhoneAndroidShellTest {
         }
         assertNull(PhoneAndroidShell.confirmationError(Decision.ALLOW_ONCE))
         assertNull(PhoneAndroidShell.confirmationError(Decision.ALLOW_APP_FOR_TASK))
+        assertNull(PhoneAndroidShell.confirmationError(Decision.ALLOW_GOAL))
         assertEquals("cancelled", PhoneAndroidShell.confirmationError(Decision.STOP))
         assertEquals("confirmationUnavailable", PhoneAndroidShell.confirmationError(Decision.UNAVAILABLE))
     }
@@ -377,7 +402,7 @@ class PhoneAndroidShellTest {
             f.result = receipt() + changes
             val out = f.call()
             assertTrue("receipt=$changes", out.isError)
-            assertEquals(Json.write(f.result), out.text)
+            assertEquals(Json.write(f.result + (PhoneAndroidShell.AUTHORIZATION to "once")), out.text)
         }
         Fixture().use { f ->
             f.result = receipt() + mapOf("exitCode" to 0L, "truncated" to true)
@@ -426,6 +451,181 @@ class PhoneAndroidShellTest {
                 assertFalse(sessions.snapshot().single { it["sessionId"] == "session-shell" }["backgroundSlot"] as Boolean)
                 assertEquals(1, f.dispatches)
             } finally { sessions.retire() }
+        }
+    }
+
+
+    // ── Goal-scope authorization (design §6.3) ─────────────────────────────────
+
+    @Test fun lowRiskCommandUnderActiveGoalWithStoredGrantRunsSilentlyAndReportsGoal() {
+        Fixture().use { f ->
+            val goal = goal()
+            f.sessionId = goal.sessionId
+            f.goalSnapshot = goal
+            f.grants.authorize(goal, "shizuku", 2000)
+            val out = f.call("input keyevent 3")
+            assertFalse(out.isError)
+            assertTrue(f.asks.isEmpty())
+            assertEquals(1, f.dispatches)
+            assertEquals(1, f.goalQueries)
+            assertEquals("goal", authorization(out))
+        }
+    }
+
+    @Test fun lowRiskCommandOffersTheGoalScopeAndStoresItAcrossRounds() {
+        Fixture().use { f ->
+            val goal = goal()
+            f.sessionId = goal.sessionId
+            f.goalSnapshot = goal
+            f.decision = Decision.ALLOW_GOAL
+            val first = f.call("input keyevent 3")
+            assertFalse(first.isError)
+            val ask = f.asks.single()
+            assertEquals(goal.sessionId, ask.goal?.sessionId)
+            assertEquals(goal.goalId, ask.goal?.goalId)
+            assertEquals("goal-1", ask.goal?.label)
+            assertTrue(ask.sentence.contains("当前 Goal"))
+            assertTrue(ask.sentence.contains("goal-1"))
+            assertEquals(goal.goalId, f.grants.grant(goal.sessionId)?.goalId)
+            assertEquals("goal", authorization(first))
+            // 跨轮次: the next turn still inherits the stored authorization.
+            f.tasks.endTask(); f.tasks.begin()
+            val second = f.call("input keyevent 4")
+            assertFalse(second.isError)
+            assertEquals(1, f.asks.size)
+            assertEquals(2, f.dispatches)
+            assertEquals("goal", authorization(second))
+        }
+    }
+
+    @Test fun highRiskCommandIgnoresTheGoalScopeAndNeverOffersIt() {
+        Fixture().use { f ->
+            val goal = goal()
+            f.sessionId = goal.sessionId
+            f.goalSnapshot = goal
+            f.grants.authorize(goal, "shizuku", 2000)
+            val out = f.call("pm list packages")
+            assertFalse(out.isError)
+            assertEquals(1, f.asks.size)
+            assertNull(f.asks.single().goal)
+            // HIGH risk is classified before the Host is ever asked.
+            assertEquals(0, f.goalQueries)
+            assertEquals("once", authorization(out))
+            assertEquals(goal.goalId, f.grants.grant(goal.sessionId)?.goalId)
+        }
+        // A forced ALLOW_GOAL that the UI never offered must not create a grant either.
+        Fixture().use { f ->
+            f.sessionId = "session-1"
+            f.goalSnapshot = goal()
+            f.decision = Decision.ALLOW_GOAL
+            val out = f.call("pm list packages")
+            assertTrue(out.isError)
+            assertNull(f.grants.grant("session-1"))
+            assertNull(authorization(out))
+            assertEquals(0, f.dispatches)
+        }
+    }
+
+    @Test fun goalChangeOrCompletionDropsTheStoredScope() {
+        Fixture().use { f ->
+            val first = goal()
+            f.sessionId = first.sessionId
+            f.goalSnapshot = first
+            f.grants.authorize(first, "shizuku", 2000)
+            f.goalSnapshot = goal(id = "goal-2")
+            f.decision = Decision.ALLOW_ONCE
+            val out = f.call("input keyevent 3")
+            assertEquals(1, f.asks.size)
+            assertEquals("goal-2", f.asks.single().goal?.goalId)
+            assertNull(f.grants.grant(first.sessionId))
+            assertEquals("once", authorization(out))
+        }
+        Fixture().use { f ->
+            val first = goal()
+            f.sessionId = first.sessionId
+            f.grants.authorize(first, "shizuku", 2000)
+            f.goalSnapshot = first.copy(phase = "complete")
+            f.decision = Decision.ALLOW_ONCE
+            val out = f.call("input keyevent 3")
+            assertEquals(1, f.asks.size)
+            assertNull(f.asks.single().goal)
+            assertNull(f.grants.grant(first.sessionId))
+            assertEquals("once", authorization(out))
+        }
+    }
+
+    @Test fun goalScopeDoesNotCrossSessionsOrIdentity() {
+        Fixture().use { f ->
+            val first = goal()
+            f.grants.authorize(first, "shizuku", 2000)
+            f.sessionId = "session-2"
+            f.goalSnapshot = goal(session = "session-2", id = "goal-2")
+            f.decision = Decision.ALLOW_ONCE
+            val out = f.call("input keyevent 3")
+            assertEquals(1, f.asks.size)
+            assertNotNull(f.grants.grant(first.sessionId))
+            assertNull(f.grants.grant("session-2"))
+            assertEquals("once", authorization(out))
+        }
+        Fixture().use { f ->
+            val goal = goal()
+            f.sessionId = goal.sessionId
+            f.goalSnapshot = goal
+            f.grants.authorize(goal, "shizuku", 2000)
+            // Identity changed (other backend, same real UID): no silent run, old grant removed.
+            f.backend = "adb"
+            f.decision = Decision.ALLOW_ONCE
+            val out = f.call("input keyevent 3")
+            assertEquals(1, f.asks.size)
+            assertNull(f.asks.single().goal)
+            assertNull(f.grants.grant(goal.sessionId))
+            assertEquals("once", authorization(out))
+        }
+    }
+
+    @Test fun changedOrDisarmedGoalWhileTheCardIsOpenDoesNotDispatch() {
+        val start = goal()
+        for (changed in listOf(start.copy(revision = 2L), start.copy(activation = "disarmed"))) {
+            Fixture().use { f ->
+                f.sessionId = start.sessionId
+                f.goalSnapshot = start
+                f.decision = Decision.ALLOW_GOAL
+                f.onConfirm = { f.goalSnapshot = changed }
+                assertTrue(f.call("input tap 10 20").isError)
+                assertEquals(1, f.asks.size)
+                assertEquals(0, f.dispatches)
+                assertNull(f.grants.grant(start.sessionId))
+            }
+        }
+    }
+
+    @Test fun goalScopeIsInvisibleWithoutTheHostSession() {
+        Fixture().use { f ->
+            val goal = goal()
+            f.grants.authorize(goal, "shizuku", 2000)
+            // sessionId stays null: no Host session, so the stored record cannot match anything.
+            val out = f.call("input keyevent 3")
+            assertFalse(out.isError)
+            assertEquals(1, f.asks.size)
+            assertNull(f.asks.single().goal)
+            assertEquals(0, f.goalQueries)
+            assertEquals("once", authorization(out))
+            assertNotNull(f.grants.grant(goal.sessionId))
+        }
+    }
+
+    @Test fun deniedOrUnansweredCommandCarriesNoAuthorizationField() {
+        Fixture().use { f ->
+            f.decision = Decision.DENY
+            val out = f.call("input keyevent 3")
+            assertTrue(out.isError)
+            assertFalse((Json.parse(out.text) as Map<*, *>).containsKey("authorization"))
+        }
+        Fixture().use { f ->
+            f.decision = Decision.TIMEOUT
+            val out = f.call("input keyevent 3")
+            assertTrue(out.isError)
+            assertFalse((Json.parse(out.text) as Map<*, *>).containsKey("authorization"))
         }
     }
 

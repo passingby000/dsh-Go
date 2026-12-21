@@ -31,6 +31,9 @@ import io.github.ccch1mneyyy.dsh_app.phone.background.HandoffMoveState
 import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundControl
 import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundPreview
 import io.github.ccch1mneyyy.dsh_app.phone.background.SecureSettingsGrant
+import io.github.ccch1mneyyy.dsh_app.phone.goal.AndroidGoalBridge
+import io.github.ccch1mneyyy.dsh_app.phone.goal.GoalShellGrants
+import io.github.ccch1mneyyy.dsh_app.phone.goal.PrefsGrantStore
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillReplayApps
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillReplaySelections
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillOutcomes
@@ -66,6 +69,9 @@ import java.util.concurrent.TimeUnit
  */
 class PhoneControl private constructor(private val app: Context) : PhoneEnv, ControlListener {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // Goal-scope shell authorizations: process-wide, persisted natively, validated on every use.
+    private val goalShellGrants = GoalShellGrants(PrefsGrantStore(app))
+    internal val goalShellBridge = AndroidGoalBridge(goalShellGrants)
     @Volatile private var policiesCache: PhonePolicies = readPolicies()
     private val main = Handler(Looper.getMainLooper())
     private val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -107,6 +113,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         }
         val id = when (key) {
             "phone_shell_confirm" -> R.string.phone_shell_confirm
+            "phone_shell_confirm_goal" -> R.string.phone_shell_confirm_goal
             "phone_waived_status" -> R.string.phone_waived_status
             "phone_move_background" -> R.string.phone_move_background
             "phone_opening_background" -> R.string.phone_opening_background
@@ -380,10 +387,13 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         // Her full-mode session asks the same way. It is the exact engine session id the
         // app registered, read live so forgetting her or leaving this host takes it back.
         fun companion() = bridged || sessionId in companionSessions
+        // The engine id is fixed for this core; the env carries it to the shell goal bridge.
+        val engineSessionId = sessionId
         val gate = PhoneTraceGate(trace, task, prompts.scoped(task, sessionId) { companion() || isEnabled() })
         val observations = PhoneTaskObservations(task)
         val env = object : PhoneEnv by this@PhoneControl {
             override fun enabled(): Boolean = companion() || isEnabled()
+            override val sessionId: String? get() = engineSessionId
             override fun gate(): UserGate = gate
             override fun onTaskStarted(owner: PhoneTasks.Owner) {} // Registry owns managed trace start.
             override fun driver(screen: PhoneScreen, owner: PhoneTasks.Owner): PhoneDriver? =
@@ -1517,6 +1527,10 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     override fun androidShell(): PhoneShellExecutor = PhoneShellExecutor { ownerId, command, timeoutMs, live, confirm ->
         shell.execute(ownerId, command, timeoutMs, live, confirm)
     }
+
+    /** Grants + Host goal lookup for the shell; the per-session id is filled in by [PhoneCore]. */
+    override fun goalShell(): ShellGoalContext =
+        ShellGoalContext(sessionId = null, grants = goalShellGrants, goal = goalShellBridge::current)
 
     override fun zone(): ZoneId = ZoneId.systemDefault()
 

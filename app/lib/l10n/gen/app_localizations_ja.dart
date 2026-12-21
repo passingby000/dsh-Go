@@ -4217,6 +4217,58 @@ class L10nJa extends L10n {
   String get androidShellErrorUnknown => '操作結果を確認できませんでした。先に結果を確認し、送信済みコマンドを自動で再試行しないでください。';
 
   @override
+  String get goalShellGrantsTitle => 'Goal 全体の許可';
+
+  @override
+  String get goalShellGrantsHint =>
+      '現在の Goal でスクリプトタスクを許可すると、その Goal の低リスクコマンドは確認を省略します。高リスクコマンド、実行 ID の変更、Goal の終了時には許可が無効になります。';
+
+  @override
+  String get goalShellGrantsNone => 'Goal 全体の許可はまだありません。スクリプトタスクのネイティブ確認で「この Goal で許可」を選ぶと、ここに表示されます。';
+
+  @override
+  String get goalShellGrantsUnavailable => 'このビルドでは許可記録を読み取れません。アプリを更新してから再試行してください。';
+
+  @override
+  String get goalShellRevoke => '取り消す';
+
+  @override
+  String get goalShellRevokeFailed => '取り消しに失敗しました。再試行してください。';
+
+  @override
+  String get goalShellGrantActive => '有効';
+
+  @override
+  String get goalShellGrantStale => '期限切れ：現在 Goal の状態を読み取れません。後で更新してください。';
+
+  @override
+  String get goalShellGrantStaleGoal => '期限切れ：Goal が終了したか、存在しません';
+
+  @override
+  String get goalShellGrantStaleReplaced => '期限切れ：別の Goal が現在の Goal です';
+
+  @override
+  String get goalShellGrantStalePhase => '期限切れ：Goal は実行中ではありません';
+
+  @override
+  String get goalShellGrantStaleIdentity => '期限切れ：実行 ID が変更されました';
+
+  @override
+  String get goalShellGrantNoObjective => '（目標なし）';
+
+  @override
+  String get goalShellGrantScope => 'セッション';
+
+  @override
+  String get goalShellGrantIdentity => '実行 ID';
+
+  @override
+  String get goalShellGrantTime => '許可日時';
+
+  @override
+  String get goalShellRevoked => '許可を取り消しました';
+
+  @override
   String get androidBackgroundProtectionTitle => 'バックグラウンド保護の強化';
 
   @override

@@ -7,6 +7,7 @@
     <string name="phone_prompt_handoff_title">DSH Go · Tu turno</string>
     <string name="phone_prompt_allow_once">Permitir una vez</string>
     <string name="phone_prompt_allow_app">Permitir este turno</string>
+    <string name="phone_prompt_allow_goal">Permitir durante este Goal</string>
     <string name="phone_prompt_reject">Cancelar</string>
     <string name="phone_prompt_open">Revisar en la app</string>
     <string name="phone_prompt_later">Más tarde</string>

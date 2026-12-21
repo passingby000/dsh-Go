@@ -4211,6 +4211,57 @@ class L10nZh extends L10n {
   String get androidShellErrorUnknown => '未能确认操作结果。先核实结果；已派发的命令不要自动重试。';
 
   @override
+  String get goalShellGrantsTitle => 'Goal 全程授权';
+
+  @override
+  String get goalShellGrantsHint => '脚本任务对当前 Goal 授权一次后，该 Goal 生命周期内的低风险命令不再逐次确认；高风险命令、身份变化或 Goal 结束仍会失效。';
+
+  @override
+  String get goalShellGrantsNone => '暂无 Goal 全程授权。在脚本任务的原生确认里选择「当前 Goal 全程允许」后，会显示在这里。';
+
+  @override
+  String get goalShellGrantsUnavailable => '当前版本无法读取授权记录，请更新 App 后重试。';
+
+  @override
+  String get goalShellRevoke => '撤销授权';
+
+  @override
+  String get goalShellRevokeFailed => '撤销授权失败，请重试。';
+
+  @override
+  String get goalShellGrantActive => '生效中';
+
+  @override
+  String get goalShellGrantStale => '已失效：当前读不到 Goal 状态，请稍后刷新。';
+
+  @override
+  String get goalShellGrantStaleGoal => '已失效：Goal 已结束或不存在';
+
+  @override
+  String get goalShellGrantStaleReplaced => '已失效：当前已换成另一个 Goal';
+
+  @override
+  String get goalShellGrantStalePhase => '已失效：Goal 已不在进行中';
+
+  @override
+  String get goalShellGrantStaleIdentity => '已失效：执行身份已改变';
+
+  @override
+  String get goalShellGrantNoObjective => '（没有目标说明）';
+
+  @override
+  String get goalShellGrantScope => '会话';
+
+  @override
+  String get goalShellGrantIdentity => '执行身份';
+
+  @override
+  String get goalShellGrantTime => '授权时间';
+
+  @override
+  String get goalShellRevoked => '已撤销授权';
+
+  @override
   String get androidBackgroundProtectionTitle => '增强保活';
 
   @override

@@ -7795,6 +7795,108 @@ abstract class L10n {
   /// **'未能确认操作结果。先核实结果；已派发的命令不要自动重试。'**
   String get androidShellErrorUnknown;
 
+  /// No description provided for @goalShellGrantsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Goal 全程授权'**
+  String get goalShellGrantsTitle;
+
+  /// No description provided for @goalShellGrantsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'脚本任务对当前 Goal 授权一次后，该 Goal 生命周期内的低风险命令不再逐次确认；高风险命令、身份变化或 Goal 结束仍会失效。'**
+  String get goalShellGrantsHint;
+
+  /// No description provided for @goalShellGrantsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无 Goal 全程授权。在脚本任务的原生确认里选择「当前 Goal 全程允许」后，会显示在这里。'**
+  String get goalShellGrantsNone;
+
+  /// No description provided for @goalShellGrantsUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前版本无法读取授权记录，请更新 App 后重试。'**
+  String get goalShellGrantsUnavailable;
+
+  /// No description provided for @goalShellRevoke.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销授权'**
+  String get goalShellRevoke;
+
+  /// No description provided for @goalShellRevokeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销授权失败，请重试。'**
+  String get goalShellRevokeFailed;
+
+  /// No description provided for @goalShellGrantActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'生效中'**
+  String get goalShellGrantActive;
+
+  /// No description provided for @goalShellGrantStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'已失效：当前读不到 Goal 状态，请稍后刷新。'**
+  String get goalShellGrantStale;
+
+  /// No description provided for @goalShellGrantStaleGoal.
+  ///
+  /// In zh, this message translates to:
+  /// **'已失效：Goal 已结束或不存在'**
+  String get goalShellGrantStaleGoal;
+
+  /// No description provided for @goalShellGrantStaleReplaced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已失效：当前已换成另一个 Goal'**
+  String get goalShellGrantStaleReplaced;
+
+  /// No description provided for @goalShellGrantStalePhase.
+  ///
+  /// In zh, this message translates to:
+  /// **'已失效：Goal 已不在进行中'**
+  String get goalShellGrantStalePhase;
+
+  /// No description provided for @goalShellGrantStaleIdentity.
+  ///
+  /// In zh, this message translates to:
+  /// **'已失效：执行身份已改变'**
+  String get goalShellGrantStaleIdentity;
+
+  /// No description provided for @goalShellGrantNoObjective.
+  ///
+  /// In zh, this message translates to:
+  /// **'（没有目标说明）'**
+  String get goalShellGrantNoObjective;
+
+  /// No description provided for @goalShellGrantScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'会话'**
+  String get goalShellGrantScope;
+
+  /// No description provided for @goalShellGrantIdentity.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行身份'**
+  String get goalShellGrantIdentity;
+
+  /// No description provided for @goalShellGrantTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权时间'**
+  String get goalShellGrantTime;
+
+  /// No description provided for @goalShellRevoked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤销授权'**
+  String get goalShellRevoked;
+
   /// No description provided for @androidBackgroundProtectionTitle.
   ///
   /// In zh, this message translates to:

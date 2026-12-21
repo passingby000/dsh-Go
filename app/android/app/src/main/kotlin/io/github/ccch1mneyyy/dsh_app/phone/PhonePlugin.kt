@@ -40,6 +40,7 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     private lateinit var methods: MethodChannel
     private lateinit var settingsObservingChannel: MethodChannel
     private lateinit var operatorChannel: MethodChannel
+    private var goalChannel: MethodChannel? = null
     private var operatorClient: PhoneOperatorBridge.Client? = null
     private lateinit var events: EventChannel
     private lateinit var previewEvents: EventChannel
@@ -144,6 +145,10 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
             }
         }
         attachOperator(binding)
+        // dsh/goal-shell: status/revoke come from Dart; the same channel carries the reverse
+        // `current` question the native shell grant check asks.
+        val goalControl = ensureControl()
+        goalChannel = MethodChannel(binding.binaryMessenger, "dsh/goal-shell").also { goalControl.goalShellBridge.attach(it) }
         attachCompanionScreenLazy(binding)
         attachTraceLazy(binding)
         events = EventChannel(binding.binaryMessenger, "dsh/phone/events").also { it.setStreamHandler(this) }
@@ -258,6 +263,9 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         }
         operatorClient = null
         operatorChannel.setMethodCallHandler(null)
+        ctrl?.goalShellBridge?.detach()
+        goalChannel?.setMethodCallHandler(null)
+        goalChannel = null
         companion?.detach()
         companion = null
         companionScreen?.close() ?: messenger?.setMessageHandler(COMPANION_SCREEN_CHANNEL, null)

@@ -7,6 +7,7 @@
     <string name="phone_prompt_handoff_title">DSH Go · Ваша очередь</string>
     <string name="phone_prompt_allow_once">Разрешить раз</string>
     <string name="phone_prompt_allow_app">На этот ход</string>
+    <string name="phone_prompt_allow_goal">Разрешить на весь Goal</string>
     <string name="phone_prompt_reject">Отмена</string>
     <string name="phone_prompt_open">Открыть в приложении</string>
     <string name="phone_prompt_later">Позже</string>

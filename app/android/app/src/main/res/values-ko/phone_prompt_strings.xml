@@ -7,6 +7,7 @@
     <string name="phone_prompt_handoff_title">DSH Go · 직접 조작</string>
     <string name="phone_prompt_allow_once">한 번 허용</string>
     <string name="phone_prompt_allow_app">이번 턴 허용</string>
+    <string name="phone_prompt_allow_goal">이 Goal 전체 허용</string>
     <string name="phone_prompt_reject">취소</string>
     <string name="phone_prompt_open">앱에서 확인</string>
     <string name="phone_prompt_later">나중에</string>

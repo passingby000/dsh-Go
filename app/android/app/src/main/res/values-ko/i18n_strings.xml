@@ -7,6 +7,7 @@
     <string name="self_update_wait_confirm">이전 요청이 시스템 설치 관리자에서 아직 실행 중일 수 있습니다. 이 로컬 기록을 지워도 설치가 취소되지는 않습니다. 진행 중인 설치가 없는지 먼저 확인하세요. 기록을 지워도 설치나 재시도는 실행되지 않습니다.</string>
     <string name="self_update_wait_end">대기 기록 지우기</string>
     <string name="phone_shell_confirm">Android 시스템 명령을 실행합니다(%1$s, UID %2$s). 시스템 설정이나 앱 데이터가 변경될 수 있으며 화면 제어 확인 예외는 적용되지 않습니다. 이 명령만 허용:\n\n%3$s</string>
+    <string name="phone_shell_confirm_goal">Android 시스템 명령을 실행합니다(%1$s, UID %2$s). “이 Goal 전체 허용”은 이 Goal(%3$s)의 고정 탭, 스와이프, 일부 키 입력 및 화면 크기 조회만 허용합니다. 다른 셸 명령은 기존 확인 설정을 따릅니다. Goal을 편집, 일시 중지 또는 종료하면 다시 승인해야 합니다.\n\n%4$s</string>
     <string name="background_shizuku_missing">사용 가능한 Shizuku / Sui 인터페이스가 감지되지 않았습니다</string>
     <string name="background_sui_stopped">현재 Sui 인터페이스를 사용할 수 없습니다</string>
     <string name="background_sui_permission">Sui 권한이 허용되지 않았습니다</string>

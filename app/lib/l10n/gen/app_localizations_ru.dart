@@ -4523,6 +4523,60 @@ class L10nRu extends L10n {
       'Не удалось подтвердить результат. Сначала проверьте его — не повторяйте отправленную команду автоматически.';
 
   @override
+  String get goalShellGrantsTitle => 'Разрешение на весь Goal';
+
+  @override
+  String get goalShellGrantsHint =>
+      'После разрешения скриптовой задачи для текущего Goal команды низкого риска в этом Goal перестают запрашивать подтверждение. Команды высокого риска, смена исполняющей учётной записи и завершение Goal отменяют разрешение.';
+
+  @override
+  String get goalShellGrantsNone =>
+      'Разрешений на весь Goal пока нет. Выберите «Разрешить для этого Goal» в системном подтверждении скриптовой задачи — разрешение появится здесь.';
+
+  @override
+  String get goalShellGrantsUnavailable =>
+      'Эта сборка не может прочитать журнал разрешений. Обновите приложение и повторите попытку.';
+
+  @override
+  String get goalShellRevoke => 'Отозвать';
+
+  @override
+  String get goalShellRevokeFailed => 'Не удалось отозвать. Повторите попытку.';
+
+  @override
+  String get goalShellGrantActive => 'Действует';
+
+  @override
+  String get goalShellGrantStale => 'Истекло: сейчас не удаётся прочитать состояние Goal. Обновите позже.';
+
+  @override
+  String get goalShellGrantStaleGoal => 'Истекло: Goal завершён или больше не существует';
+
+  @override
+  String get goalShellGrantStaleReplaced => 'Истекло: сейчас действует другой Goal';
+
+  @override
+  String get goalShellGrantStalePhase => 'Истекло: Goal не выполняется';
+
+  @override
+  String get goalShellGrantStaleIdentity => 'Истекло: изменилась исполняющая учётная запись';
+
+  @override
+  String get goalShellGrantNoObjective => '(нет цели)';
+
+  @override
+  String get goalShellGrantScope => 'Сеанс';
+
+  @override
+  String get goalShellGrantIdentity => 'Учётная запись';
+
+  @override
+  String get goalShellGrantTime => 'Выдано';
+
+  @override
+  String get goalShellRevoked => 'Разрешение отозвано';
+
+  @override
   String get androidBackgroundProtectionTitle => 'Усиленная защита в фоне';
 
   @override

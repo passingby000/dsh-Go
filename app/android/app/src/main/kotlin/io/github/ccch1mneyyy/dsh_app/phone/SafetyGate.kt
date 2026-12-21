@@ -463,6 +463,9 @@ class SafetyGate(
                 if (tasks.confirmIfCurrent(owner, packages = approved, waiveTask = waive, grant = v.grant))
                     Result.Go("confirmed-app") else stopped()
             }
+            // 当前 Goal 全程允许 belongs to Android Shell only; a screen action that somehow
+            // receives it is refused rather than granted.
+            Decision.ALLOW_GOAL -> Result.No("确认返回了本请求不提供的权限，未继续操作；不要自动重试。", "denied") // l10n:keep
             Decision.DENY -> Result.No(PhoneTasks.CANCELLED_MESSAGE + "。", "denied")
             Decision.TIMEOUT -> Result.No("确认等待已超时，用户尚未回应；这条手机动作没有执行。请先告知用户，等待其回应后再继续。", "denied") // l10n:keep agent confirmation result
             Decision.STOP -> {

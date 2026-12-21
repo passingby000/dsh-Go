@@ -7,6 +7,7 @@
     <string name="phone_prompt_handoff_title">DSH Go · あなたの番</string>
     <string name="phone_prompt_allow_once">今回のみ許可</string>
     <string name="phone_prompt_allow_app">このターンで許可</string>
+    <string name="phone_prompt_allow_goal">この Goal の間は許可</string>
     <string name="phone_prompt_reject">キャンセル</string>
     <string name="phone_prompt_open">アプリで確認</string>
     <string name="phone_prompt_later">あとで</string>

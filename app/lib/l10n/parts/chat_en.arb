@@ -43,6 +43,7 @@
     }
   },
   "chatPresetFallbackNoDefault": "No default preset is set, so this chat starts in “{used}”",
+  "chatPresetNoneAvailable": "No preset is available. Repair or enable one in Settings → Personalization → Agent presets first.",
   "@chatPresetFallbackNoDefault": {
     "placeholders": {
       "used": {

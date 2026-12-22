@@ -32,13 +32,14 @@ AgentPresetInfo? defaultPreset(List<AgentPresetInfo> presets) {
   return presets.isEmpty ? null : presets.first;
 }
 
-/// The preset a new session starts in instead of one the Host no longer has
-/// (its plugin did not load, #3685): the offered default if it loads, else
-/// the first offered preset that does.
-AgentPresetInfo? presetInsteadOfMissing(List<AgentPresetInfo> all) => defaultPreset([
+/// The healthy offered default shared by the chip, picker and session creation.
+/// A broken Host default cannot be selected: use the first healthy offered one.
+AgentPresetInfo? newChatDefaultPreset(List<AgentPresetInfo> all) => defaultPreset([
   for (final preset in newChatPresets(all))
     if (preset.broken == null) preset,
 ]);
+
+AgentPresetInfo? presetInsteadOfMissing(List<AgentPresetInfo> all) => newChatDefaultPreset(all);
 
 /// What the new-chat screen asked for. Null fields keep the Host's default.
 class NewChatModes {

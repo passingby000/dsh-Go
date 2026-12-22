@@ -3896,6 +3896,7 @@
       }
     }
   },
+  "chatPresetNoneAvailable": "没有可用的预设，先在「设置 → 个性化 → Agent 预设」修复或启用一个预设",
   "chatSendMode": "发送方式",
   "chatSteer": "插话",
   "chatSteerHint": "不打断，AI 下一步会看到",

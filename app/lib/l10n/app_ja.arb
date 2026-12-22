@@ -1926,6 +1926,7 @@
   "chatCreateFailed": "新しいチャットを作成できませんでした",
   "chatPresetFallback": "プリセット「{missing}」が読み込まれていないため、このチャットは「{used}」で開始しました",
   "chatPresetFallbackNoDefault": "デフォルトプリセットが未設定のため、このチャットは「{used}」で開始しました",
+  "chatPresetNoneAvailable": "利用できるプリセットがありません。先に「設定 → パーソナライズ → Agent プリセット」で修復するか有効にしてください。",
   "chatSendMode": "送信方法",
   "chatSteer": "割り込み指示",
   "chatSteerHint": "中断せず、AIが次のステップで確認します",

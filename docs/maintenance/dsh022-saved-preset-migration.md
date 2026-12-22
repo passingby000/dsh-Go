@@ -48,6 +48,23 @@ modelDiscovery: true
 
 若旧值为 `false`、已经存在新字段、缺主 control、旧行有自定义字段或处于不同 scope，应停止套用此路径，单独评估配置。本文未验证这些情形，不提供通用自动迁移器。
 
+## 0.3.0-rc.2 旧 PTC 执行器名称
+
+rc2 将 PTC 工具根改由 `@deepseek-ai/dsh-tool-registry-ptc`（默认插件 id `tool-registry-ptc`）注册，并移除了旧的 `@deepseek-ai/dsh-tool-executor-ptc`。旧版 App 保存的自定义 preset 可能仍只有独立的一行：
+
+```yaml
+- id: tool-executor-ptc
+  name: '@deepseek-ai/dsh-tool-executor-ptc'
+```
+
+同一 `dsh-agent-preset` 补丁仅在内存中把这一**完整、启用且没有其他字段**的行换为 `{ id: tool-registry-ptc, name: '@deepseek-ai/dsh-tool-registry-ptc' }`，保留自定义 persona、工具开关、顺序和其他行，不改写 profile 文件。已有当前 registry、禁用行、重复行、额外配置或字段、不同包名均不匹配；禁用行保持禁用，其余未匹配形状继续报告 `agent-preset/invalid`。这依赖两个 registry 均无需额外配置，工作流引擎与工具权限保持原声明。
+
+`runtime/tests/preset-legacy-ptc-registry-live.mjs` 用实际手机保存的脱敏 preset 作为夹具（测试 wrapper 仅插入合成 persona 标记），验证真实补丁 rc2 Host：通过 `settings/update` 选中它后默认及显式 `session/create` 成功；在真实 scoped registry 直接执行 `run_code`，PTC 输出与内联 `workflow` 返回均成功，标准 native 与官方 PTC 正控通过；禁用行不被启用，六种非精确形状仍报错，输入文件哈希不变，意外模型请求为零。未覆盖 Android、真实模型生成或任意第三方 preset。
+
+```bash
+DSH_PREFIX=/absolute/fully-patched-rc2-prefix DSH_EVIDENCE_DIR=/absolute/new-evidence-dir node runtime/tests/preset-legacy-ptc-registry-live.mjs
+```
+
 ## 验证与实际覆盖
 
 测试 `runtime/tests/preset-manual-migration-live.py` 使用实际官方 rc4 的 standard/PTC 文件，在临时副本加入自定义 persona，然后只做上述两处映射，验证其他字节与顺序不变。真实 rc1 Host 验证：

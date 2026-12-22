@@ -11659,6 +11659,12 @@ abstract class L10n {
   /// **'没有设默认预设，这次新对话先用「{used}」'**
   String chatPresetFallbackNoDefault(String used);
 
+  /// No description provided for @chatPresetNoneAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有可用的预设，先在「设置 → 个性化 → Agent 预设」修复或启用一个预设'**
+  String get chatPresetNoneAvailable;
+
   /// No description provided for @chatSendMode.
   ///
   /// In zh, this message translates to:

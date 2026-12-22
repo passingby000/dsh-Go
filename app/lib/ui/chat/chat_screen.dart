@@ -652,6 +652,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final presets = ref.read(agentPresetsProvider).value;
     final picked = ref.read(pendingNewChatModesProvider).preset;
     final preset = newChatPresetToApply(presets, picked);
+    if (presets != null && newChatPresets(presets).isNotEmpty && newChatDefaultPreset(presets) == null) {
+      setState(() => _localError = (text: appL10n.chatPresetNoneAvailable, detail: null));
+      return null;
+    }
     final attempt = Object();
     bool ownsCreation() => identical(_creating, attempt) && isCurrent();
     setState(() {
@@ -708,7 +712,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       final setup = OwedSetup(
         preset: repicked == picked
             ? null
-            : newChatPresetToApply(latest, repicked) ?? defaultPreset(newChatPresets(latest))?.id,
+            : newChatPresetToApply(latest, repicked) ?? newChatDefaultPreset(latest ?? const [])?.id,
         permission: newChatPermissionToApply(
           ref.read(permissionStateProvider(null)).value,
           ref.read(pendingNewChatModesProvider).permission,

@@ -1,7 +1,7 @@
-# Migrate only the exact shipped 0.2.1-rc.4 delegation trees; their removed tool subpaths otherwise prevent mounting (preset-legacy-delegation-live.py).
+# Exact shipped rc4 delegation compatibility plus the standalone legacy PTC executor row renamed to the rc2 registry; original profile bytes stay unchanged (preset-legacy-delegation-live.py, preset-legacy-ptc-registry-live.mjs).
 --- a/node_modules/@deepseek-ai/dsh-agent-preset/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-agent-preset/lib/index.js
-@@ -1,7 +1,42 @@
+@@ -1,7 +1,47 @@
 +import { isDeepStrictEqual } from "node:util";
  import { Service } from "@deepseek-ai/cordis";
  import { EntryGroup } from "@deepseek-ai/cordis-plugin-loader";
@@ -30,8 +30,10 @@
 + config: legacyDelegation.config.map(row => row.id === "workflow-ptc" || row.id === "tool-workflow"
 +  ? { ...row, disabled: true } : row)
 +};
++const legacyPtcRegistry = { id: "tool-executor-ptc", name: "@deepseek-ai/dsh-tool-executor-ptc" };
++const currentPtcRegistry = { id: "tool-registry-ptc", name: "@deepseek-ai/dsh-tool-registry-ptc" };
 +function compatiblePlugins(plugins) {
-+ return plugins.map(entry => {
++ const migrated = plugins.map(entry => {
 +  if (!isDeepStrictEqual(entry, legacyDelegation) && !isDeepStrictEqual(entry, legacyPtcDelegation)) return entry;
 +  const config = entry.config.filter(row => row.id !== "tool-subagent-list-agents").map(row => {
 +   if (row.id !== "tool-subagent") return row;
@@ -40,11 +42,14 @@
 +  });
 +  return { ...entry, config };
 + });
++ const legacy = migrated.filter(entry => isDeepStrictEqual(entry, legacyPtcRegistry));
++ if (legacy.length !== 1 || migrated.some(entry => entry !== legacy[0] && (entry?.id === currentPtcRegistry.id || entry?.name === currentPtcRegistry.name))) return migrated;
++ return migrated.map(entry => entry === legacy[0] ? currentPtcRegistry : entry);
 +}
  /** A declarative preset row in an ordinary Cordis composition. */
  /** Registers child plugin configuration without owning Agents using older revisions. */
  var AgentPreset = class {
-@@ -22,7 +57,7 @@
+@@ -22,7 +62,7 @@
  		this.config = config;
  	}
  	async *[Service.init]() {

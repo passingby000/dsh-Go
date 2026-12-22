@@ -286,6 +286,47 @@ void main() {
     expect(harness.controllers['fresh']!.sent, ['你好']);
   });
 
+  testWidgets('a broken Host default is never shown as selected and a healthy offered preset is created', (tester) async {
+    final host = _Host()..presets = [
+      {'id': 'ptc-creator', 'name': 'PTC Creator', 'isDefault': true, 'broken': 'tool-executor-ptc: never started'},
+      {'id': 'standard'},
+      {'id': 'minimal'},
+    ];
+    final harness = ChatHarness(created: 'fresh', newChatCatalogs: true);
+    await _pump(tester, harness, host);
+    expect(find.text('标准模式'), findsOneWidget);
+    expect(find.text('PTC Creator'), findsNothing);
+
+    await tester.tap(find.text('标准模式'));
+    await pumpFrames(tester, 6);
+    expect(find.text('PTC Creator'), findsOneWidget);
+    expect(find.text('不可用'), findsOneWidget);
+    expect(find.text('默认'), findsOneWidget, reason: 'only the healthy fallback is the offered default');
+    expect(find.text('极简模式'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 120));
+    await pumpFrames(tester, 4);
+    expect(find.text('标准模式'), findsOneWidget);
+
+    await _send(tester, '你好');
+    expect(harness.sessions.createdPresets, ['standard']);
+    expect(harness.controllers['fresh']!.sent, ['你好']);
+  });
+
+  testWidgets('when every offered preset is broken, no session is created and the reason is shown', (tester) async {
+    final host = _Host()..presets = [
+      {'id': 'ptc-creator', 'name': 'PTC Creator', 'isDefault': true, 'broken': 'tool-executor-ptc: never started'},
+      {'id': 'minimal', 'broken': 'tool-executor-native: never started'},
+    ];
+    final harness = ChatHarness(created: 'fresh', newChatCatalogs: true);
+    await _pump(tester, harness, host);
+    expect(find.byKey(const ValueKey('new-chat-preset')), findsNothing);
+    await _send(tester, '你好');
+    expect(harness.sessions.createdPresets, isEmpty);
+    expect(harness.controllers['fresh']?.sent ?? const <String>[], isEmpty);
+    expect(find.textContaining('没有可用的预设'), findsOneWidget);
+    expect(find.text('你好'), findsOneWidget, reason: 'the draft remains available for retry');
+  });
+
   testWidgets('the model is picked from the header before typing and goes with the first message', (tester) async {
     final host = _Host();
     final harness = ChatHarness(created: 'fresh', newChatCatalogs: true);
@@ -318,6 +359,14 @@ void main() {
     expect(newChatPresetToApply([standard, minimal], 'minimal'), 'minimal');
     expect(newChatPresetToApply([standard, minimal], 'gone'), isNull);
     expect(newChatPresetToApply([standard, broken], 'broken'), isNull);
+    const brokenDefault = AgentPresetInfo(id: 'legacy', isDefault: true, broken: 'never started');
+    expect(newChatPresetToApply([brokenDefault, minimal], null), 'minimal');
+    expect(newChatPresetToApply([brokenDefault, minimal], 'legacy'), 'minimal');
+    expect(newChatPresetToApply([brokenDefault], null), isNull);
+    expect(newChatDefaultPreset([brokenDefault, minimal])?.id, 'minimal');
+    expect(newChatDefaultPreset([brokenDefault]), isNull);
+    expect(newChatDefaultPreset([brokenDefault, const AgentPresetInfo(id: 'dsh-go-companion-full')]), isNull);
+    expect(newChatDefaultPreset([brokenDefault, const AgentPresetInfo(id: 'dsh-go-companion-full'), minimal])?.id, 'minimal');
     expect(newChatPresetToApply(null, 'minimal'), 'minimal', reason: 'nothing known to check against');
     expect(newChatPresetToApply([const AgentPresetInfo(id: 'standard'), minimal, companion], null), 'standard');
     expect(

@@ -6908,6 +6908,10 @@ class L10nRu extends L10n {
   }
 
   @override
+  String get chatPresetNoneAvailable =>
+      'Нет доступных пресетов. Сначала исправьте или включите один в разделе «Настройки → Персонализация → Пресеты агента».';
+
+  @override
   String get chatSendMode => 'Способ отправки';
 
   @override

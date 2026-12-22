@@ -1926,6 +1926,7 @@
   "chatCreateFailed": "새 채팅을 만들지 못했어요",
   "chatPresetFallback": "'{missing}' 프리셋이 로드되지 않아 이번 채팅은 '{used}' 프리셋으로 시작해요",
   "chatPresetFallbackNoDefault": "기본 프리셋이 설정되지 않아 이번 채팅은 '{used}' 프리셋으로 시작해요",
+  "chatPresetNoneAvailable": "사용할 수 있는 프리셋이 없어요. 먼저 설정 → 개인화 → 에이전트 프리셋에서 하나를 복구하거나 활성화하세요.",
   "chatSendMode": "전송 방식",
   "chatSteer": "개입",
   "chatSteerHint": "중단하지 않고 다음 단계에서 AI가 확인해요",

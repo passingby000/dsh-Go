@@ -6335,6 +6335,9 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get chatPresetNoneAvailable => '没有可用的预设，先在「设置 → 个性化 → Agent 预设」修复或启用一个预设';
+
+  @override
   String get chatSendMode => '发送方式';
 
   @override

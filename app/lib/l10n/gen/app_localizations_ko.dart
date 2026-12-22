@@ -6362,6 +6362,9 @@ class L10nKo extends L10n {
   }
 
   @override
+  String get chatPresetNoneAvailable => '사용할 수 있는 프리셋이 없어요. 먼저 설정 → 개인화 → 에이전트 프리셋에서 하나를 복구하거나 활성화하세요.';
+
+  @override
   String get chatSendMode => '전송 방식';
 
   @override

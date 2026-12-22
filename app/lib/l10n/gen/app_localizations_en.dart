@@ -6609,6 +6609,10 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get chatPresetNoneAvailable =>
+      'No preset is available. Repair or enable one in Settings → Personalization → Agent presets first.';
+
+  @override
   String get chatSendMode => 'Send mode';
 
   @override

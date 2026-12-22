@@ -6688,6 +6688,10 @@ class L10nEs extends L10n {
   }
 
   @override
+  String get chatPresetNoneAvailable =>
+      'No hay ningún preajuste disponible. Repara o activa uno en Ajustes → Personalización → Preajustes de agente.';
+
+  @override
   String get chatSendMode => 'Modo de envío';
 
   @override

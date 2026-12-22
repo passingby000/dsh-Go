@@ -33,6 +33,7 @@
   "chatCreateFailed": "No se pudo crear el chat",
   "chatPresetFallback": "El preajuste «{missing}» no está cargado, así que este chat empezará con «{used}»",
   "chatPresetFallbackNoDefault": "No hay un preajuste predeterminado, así que este chat empezará con «{used}»",
+  "chatPresetNoneAvailable": "No hay ningún preajuste disponible. Repara o activa uno en Ajustes → Personalización → Preajustes de agente.",
   "chatSendMode": "Modo de envío",
   "chatSteer": "Redirigir",
   "chatSteerHint": "La IA lo verá en el siguiente paso, sin interrumpir",

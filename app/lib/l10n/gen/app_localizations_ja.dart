@@ -6346,6 +6346,9 @@ class L10nJa extends L10n {
   }
 
   @override
+  String get chatPresetNoneAvailable => '利用できるプリセットがありません。先に「設定 → パーソナライズ → Agent プリセット」で修復するか有効にしてください。';
+
+  @override
   String get chatSendMode => '送信方法';
 
   @override

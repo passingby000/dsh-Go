@@ -275,7 +275,7 @@
     "dsh-agent-preset.diff": {
       "0.3.0-rc.2": {
         "node_modules/@deepseek-ai/dsh-agent-preset/lib/index.js": {
-          "after": "5c8452bdb9954acd98737297512a3d8cb8d4ea534ee6e6ea5c2050aba8cf08e9",
+          "after": "33937dcdda55152d200a9efc072fdae3bc3224352219346711a4812d278820e3",
           "before": "23cd2dd62ac3b27522a2d377e14b5a93f80c2189e733937dcdd02b73a6d3d1da"
         }
       }

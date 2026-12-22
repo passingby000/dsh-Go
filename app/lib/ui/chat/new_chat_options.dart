@@ -44,9 +44,8 @@ String? newChatPresetToApply(List<AgentPresetInfo>? all, String? picked) {
   if (all == null) return picked;
   final presets = newChatPresets(all);
   if (picked != null && presets.any((p) => p.id == picked && p.broken == null)) return picked;
-  if (presets.any((p) => p.isDefault)) return null;
-  final fallback = defaultPreset(presets);
-  return fallback != null && fallback.broken == null ? fallback.id : null;
+  if (presets.any((p) => p.isDefault && p.broken == null)) return null;
+  return newChatDefaultPreset(all)?.id;
 }
 
 /// The permission to apply to a new session for [picked]: null (keep the
@@ -100,7 +99,7 @@ class NewChatOptions extends ConsumerWidget {
     final pending = ref.watch(pendingNewChatModesProvider);
 
     final presets = newChatPresets(ref.watch(agentPresetsProvider).value);
-    final fallbackPreset = defaultPreset(presets);
+    final fallbackPreset = newChatDefaultPreset(presets);
     AgentPresetInfo? shownPreset = fallbackPreset;
     for (final preset in presets) {
       if (preset.id == pending.preset && preset.broken == null) shownPreset = preset;
@@ -182,9 +181,10 @@ class NewChatOptions extends ConsumerWidget {
   Future<void> _pickPreset(BuildContext context, WidgetRef ref) async {
     final current = _owner(ref);
     final presets = newChatPresets(ref.read(agentPresetsProvider).value);
-    final fallback = defaultPreset(presets);
-    if (presets.isEmpty || fallback == null) return;
-    final selected = ref.read(pendingNewChatModesProvider).preset ?? fallback.id;
+    final fallback = newChatDefaultPreset(presets);
+    if (fallback == null) return;
+    final pending = ref.read(pendingNewChatModesProvider).preset;
+    final selected = presets.any((p) => p.id == pending && p.broken == null) ? pending! : fallback.id;
     final pick = await showAppSheet<String>(
       context,
       isScrollControlled: true,
